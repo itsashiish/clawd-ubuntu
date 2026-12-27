@@ -1,0 +1,600 @@
+/**
+ * Clawd on the message box of the Claude desktop app's Chat.
+ *
+ * He is drawn as part of Claude's own window, so he moves, hides and is covered with it. watch.py says where the message
+ * box is and what kind of thing Claude is doing; clawd.js decides what he makes of that and draws him; wardrobe.js is the
+ * window his clothes are picked in. Nothing here uses the network.
+ */
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+import {Brain, Clawd, FRAME_MS, HEIGHT, HELPER_WIDTH, MOST_HELPERS, WIDTH, nextArrival} from './clawd.js';
+import {readArrival, readSettings, SETTINGS_DIR, writeArrival} from './settings.js';
+
+/** His own pixels between him and the right end of the message box, and what is kept free at its left end. */
+const INSET = 8;
+const FREE = 10;
+/** Looks at Claude's window, in milliseconds apart. */
+const PACE = {busy: 350, busyBehind: 600, watched: 500, behind: 1500, away: 5000};
+/** After this long out of the picture he turns up anew, and never twice within this. */
+const LONG_AWAY = 60_000;
+const ARRIVES_AGAIN = 6000;
+/** Thinks things over every so many frames. */
+const THINKS = 5;
+const WARDROBE = 'io.github.itsashiish.Clawd';
+
+const now = () => GLib.get_monotonic_time() / 1000;
+
+/** What he is painted on. Only his painted pixels can be clicked: everything else goes to the window under him. */
+const Stage = GObject.registerClass(
+class ClawdStage extends St.DrawingArea {
+    _init() {
+        super._init({reactive: true, opacity: 0, name: 'clawd-chat'});
+        this.parts = [];
+        this.unit = 2;
+        this._colors = new Map();
+    }
+
+    paintParts(parts) {
+        this.parts = parts;
+        this.queue_repaint();
+    }
+
+    _color(hex) {
+        let color = this._colors.get(hex);
+        if (!color) {
+            const n = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+            color = [...n, hex.length > 7 ? parseInt(hex.slice(7, 9), 16) / 255 : 1];
+            this._colors.set(hex, color);
+        }
+        return color;
+    }
+
+    vfunc_repaint() {
+        const cr = this.get_context();
+        cr.setAntialias(1 /* none, so that his pixels stay sharp */);
+        for (const [x, y, w, h, hex] of this.parts) {
+            cr.setSourceRGBA(...this._color(hex));
+            cr.rectangle(x * this.unit, y * this.unit, w * this.unit, h * this.unit);
+            cr.fill();
+        }
+        cr.$dispose();
+    }
+
+    vfunc_pick(context) {
+        if (!this.should_pick(context) || this.opacity < 128)
+            return;
+        const u = this.unit;
+        for (const [x, y, w, h] of this.parts)
+            this.pick_box(context, new Clutter.ActorBox({x1: x * u, y1: y * u, x2: (x + w) * u, y2: (y + h) * u}));
+    }
+});
+
+/** One Claude app: its watcher, and Clawd on whichever of its windows has the message box. */
+class Companion {
+    constructor(extension, pid) {
+        this._extension = extension;
+        this.pid = pid;
+        this.windows = new Map();
+        this._brain = new Brain();
+        this._news = null;
+        this._crashes = 0;
+        this._goneAt = -Infinity;
+        this._arrivedAt = -Infinity;
+        this._timers = new Set();
+        this._watch();
+    }
+
+    // ---- His windows ----
+
+    add(window) {
+        if (this.windows.has(window))
+            return;
+        this.windows.set(window, [
+            window.connect('size-changed', () => this._resized(window)),
+            window.connect('unmanaged', () => this.remove(window)),
+        ]);
+    }
+
+    remove(window) {
+        const ids = this.windows.get(window);
+        if (!ids)
+            return;
+        ids.forEach(id => window.disconnect(id));
+        this.windows.delete(window);
+        if (this._window === window)
+            this._leave();
+        if (this.windows.size === 0)
+            this._extension.dismiss(this.pid);
+    }
+
+    /** The window that was looked at, told by its size, and how what was seen fits onto it. */
+    _match(size) {
+        let best = null;
+        for (const window of this.windows.keys()) {
+            const [buffer, frame] = [window.get_buffer_rect(), window.get_frame_rect()];
+            for (const rect of [buffer, frame]) {
+                const scale = rect.width / size[0];
+                const off = Math.abs(rect.width - size[0]) + Math.abs(rect.height - size[1]) + (window === this._window ? 0 : 1);
+                // A window that is shown larger or smaller than the app thinks still has the same shape.
+                const isSameShape = Math.abs(rect.height / size[1] - scale) < 0.02;
+                if ((off < 40 || isSameShape) && (!best || off < best.off))
+                    best = {window, off, scale: off < 40 ? 1 : scale, dx: rect.x - buffer.x, dy: rect.y - buffer.y};
+            }
+        }
+        return best;
+    }
+
+    /**
+     * What to count the page's places by. On a screen that is shown larger, the app gives them in the screen's own pixels.
+     * The page ends where the window does, which tells which of the two it is.
+     */
+    _zoom({page}, {window, scale, dx}) {
+        const monitor = window.get_monitor();
+        const larger = monitor >= 0 ? global.display.get_monitor_scale(monitor) : 1;
+        const end = window.get_frame_rect().width + dx + (dx === 0 ? window.get_frame_rect().x - window.get_buffer_rect().x : 0);
+        const off = by => Math.abs((page[0] + page[2]) * by - end);
+        return page[2] > 0 && off(1 / larger) < off(scale) ? 1 / larger : scale;
+    }
+
+    // ---- What Claude is doing ----
+
+    _watch() {
+        this._cancel = new Gio.Cancellable();
+        try {
+            this._process = Gio.Subprocess.new(['/usr/bin/python3', '-I', `${this._extension.path}/watch.py`],
+                Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        } catch (e) {
+            console.warn(`Clawd: his watcher didn't start: ${e.message}`);
+            return;
+        }
+        this._pace = 0;
+        this._say(`pid ${this.pid}`);
+        this._setPace();
+        this._lines = new Gio.DataInputStream({base_stream: this._process.get_stdout_pipe()});
+        this._listen(this._lines, this._cancel);
+    }
+
+    _listen(lines, cancel) {
+        lines.read_line_async(GLib.PRIORITY_DEFAULT, cancel, (_, result) => {
+            let line = null;
+            try {
+                [line] = lines.read_line_finish_utf8(result);
+            } catch {
+                if (cancel.is_cancelled())
+                    return;
+            }
+            if (cancel.is_cancelled())
+                return;
+            if (line === null) {
+                this._hear({box: null});
+                // It ended by itself. A few times that is put right by starting it again.
+                if (++this._crashes <= 5)
+                    this._after(3000 * this._crashes, () => this._watch());
+                return;
+            }
+            try {
+                this._hear(JSON.parse(line));
+            } catch (e) {
+                console.warn(`Clawd: ${e.message}`);
+            }
+            this._listen(lines, cancel);
+        });
+    }
+
+    _say(line) {
+        try {
+            this._process.get_stdin_pipe().write_all(`${line}\n`, null);
+        } catch {
+            // It is ending, which is dealt with where its lines are read.
+        }
+    }
+
+    _setPace() {
+        const isBusy = this._news?.turn === true;
+        const isWatched = this.windows.has(global.display.focus_window);
+        const isShown = [...this.windows.keys()].some(window => window.showing_on_its_workspace() && !window.minimized);
+        const pace = !isShown ? PACE.away : isBusy ? (isWatched ? PACE.busy : PACE.busyBehind) : isWatched ? PACE.watched : PACE.behind;
+        if (pace === this._pace)
+            return;
+        this._pace = pace;
+        this._say(`pace ${pace}`);
+    }
+
+    /** Claude's window came to the front, or went out of sight. */
+    refocus() {
+        this._setPace();
+        if (this.windows.has(global.display.focus_window))
+            this._say('look');
+    }
+
+    _hear(news) {
+        const isThere = news.box !== null && news.chat;
+        if (!isThere) {
+            this._hide();
+            this._setPace();
+            return;
+        }
+        this._news = news;
+        this._brain.hear(news);
+        this._setPace();
+        const match = this._match(news.size);
+        if (!match) {
+            // The window is just changing its size, or this is about one that isn't there yet.
+            this._hide();
+            if (!this._lookSoon)
+                this._lookSoon = this._after(600, () => { this._lookSoon = 0; this._say('again'); });
+            return;
+        }
+        if (match.window !== this._window) {
+            this._leave();
+            this._window = match.window;
+        }
+        const zoom = this._zoom(news, match);
+        const [x, y, w, h] = news.box.map(n => n * zoom);
+        // An X11 window has its title bar outside of what the app knows about, so there it is told by where the page ends.
+        const [frame, buffer] = [match.window.get_frame_rect(), match.window.get_buffer_rect()];
+        if (match.window.get_client_type() === Meta.WindowClientType.X11 && news.page[3] > 0) {
+            match.dx = frame.x - buffer.x + frame.width - (news.page[0] + news.page[2]) * zoom;
+            match.dy = frame.y - buffer.y + frame.height - (news.page[1] + news.page[3]) * zoom;
+        }
+        this._box = {x: x + match.dx, y: y + match.dy, w, h, wide: match.window.get_buffer_rect().width, high: match.window.get_buffer_rect().height};
+        if (news.moved)
+            this._movedAt = now();
+        this._show(news.covered);
+    }
+
+    // ---- Where he stands ----
+
+    _show(isCovered) {
+        const parent = this._window?.get_compositor_private();
+        if (!parent)
+            return;
+        const isBack = this._goneAt !== null;
+        if (!this._stage) {
+            this._stage = new Stage();
+            this._stage.connect('destroy', () => {
+                this._stage = null;
+                this._stop();
+            });
+            this._stage.connect('notify::mapped', () => this._run());
+            this._stage.connect('button-press-event', (_, event) => this._pressed(event));
+            parent.add_child(this._stage);
+        }
+        this._place(!isBack && this._clawd !== undefined);
+        if (isBack && !isCovered) {
+            if (!this._clawd || now() - this._goneAt > LONG_AWAY)
+                this._arrive();
+            this._goneAt = null;
+        }
+        this._fade(!isCovered);
+        this._run();
+    }
+
+    _place(isSmooth) {
+        const {x, y} = this._box;
+        // Never past the edge of the window, also when the message box is.
+        const [buffer, frame] = [this._window.get_buffer_rect(), this._window.get_frame_rect()];
+        const w = Math.min(this._box.w, frame.x - buffer.x + frame.width - x);
+        const scale = this._window.get_monitor() >= 0 ? global.display.get_monitor_scale(this._window.get_monitor()) : 1;
+        // Always a whole number of the screen's own pixels, so that each of his is as large as the next.
+        const unit = Math.max(1, Math.round(this._extension.settings.size * scale)) / scale;
+        const room = Math.max(0, Math.min(MOST_HELPERS, Math.floor((w / unit - WIDTH - INSET - FREE) / HELPER_WIDTH)));
+        const [wide, high] = [(WIDTH + room * HELPER_WIDTH) * unit, HEIGHT * unit];
+        const snap = n => Math.round(n * scale) / scale;
+        this._fits = w >= WIDTH * unit && y >= high * 0.6;
+        this._stage.unit = unit;
+        this._stage.set_size(Math.ceil(wide), Math.ceil(high));
+        const to = {x: snap(x + w - INSET * unit - wide), y: snap(y - high)};
+        if (this._clawd && this._clawd.room !== room) {
+            this._clawd.room = room;
+            this._clawd.redraw(false);
+            this._stage.paintParts(this._clawd.parts);
+            isSmooth = false;
+        }
+        const hasMoved = this._at && (this._at.x !== to.x || this._at.y !== to.y);
+        this._at = to;
+        if (isSmooth && !hasMoved)
+            return;
+        this._stage.remove_transition('x');
+        this._stage.remove_transition('y');
+        if (isSmooth && this._isLively())
+            this._stage.ease({...to, duration: 140, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        else
+            this._stage.set_position(to.x, to.y);
+        this._stage.queue_repaint();
+    }
+
+    /** The message box keeps its distance from the bottom, and stays in the middle, until it has been looked at again. */
+    _resized(window) {
+        if (window !== this._window || !this._box || !this._stage)
+            return;
+        const {width, height} = window.get_buffer_rect();
+        this._box.x += (width - this._box.wide) / 2;
+        this._box.y += height - this._box.high;
+        Object.assign(this._box, {wide: width, high: height});
+        this._place(false);
+        if (!this._lookSoon)
+            this._lookSoon = this._after(150, () => { this._lookSoon = 0; this._say('again'); });
+    }
+
+    _fade(isShown) {
+        if (!this._stage)
+            return;
+        const opacity = isShown && this._fits ? 255 : 0;
+        if (this._opacity === opacity)
+            return;
+        this._opacity = opacity;
+        this._stage.remove_transition('opacity');
+        this._stage.ease({opacity, duration: opacity === 0 ? 90 : this._isArriving() ? 0 : 160, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    _hide() {
+        if (this._goneAt === null)
+            this._goneAt = now();
+        this._fade(false);
+    }
+
+    _leave() {
+        this._hide();
+        this._stage?.destroy();
+        this._stage = null;
+        this._opacity = undefined;
+        this._window = null;
+    }
+
+    // ---- What he does ----
+
+    _isLively() {
+        return St.Settings.get().enable_animations;
+    }
+
+    _isArriving() {
+        return this._clawd?.live.arriving !== undefined;
+    }
+
+    _think() {
+        const {settings, isOnline} = this._extension;
+        return this._brain.now(now(), isOnline, settings);
+    }
+
+    _arrive() {
+        const {doing, everyone} = this._think();
+        const which = nextArrival(this._extension.lastArrival);
+        this._extension.lastArrival = which;
+        writeArrival(which);
+        this._arrivedAt = now();
+        this._clawd = new Clawd(doing, everyone, this._clawd?.room ?? 0, this._isLively() ? which : undefined);
+        this._told = '';
+        this._place(false);
+        this._stage.paintParts(this._clawd.parts);
+    }
+
+    _run() {
+        if (!this._stage?.mapped)
+            return this._stop();
+        if (!this._frameId)
+            this._frameId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, () => this._frame());
+    }
+
+    _stop() {
+        if (this._frameId)
+            GLib.source_remove(this._frameId);
+        this._frameId = 0;
+    }
+
+    _frame() {
+        if (!this._clawd || !this._stage) {
+            this._frameId = 0;
+            return GLib.SOURCE_REMOVE;
+        }
+        this._count = ((this._count ?? 0) + 1) % THINKS;
+        if (this._count === 0) {
+            const {doing, everyone} = this._think();
+            const told = JSON.stringify([doing, everyone]);
+            if (told !== this._told) {
+                this._told = told;
+                this._clawd.hear(doing, everyone);
+            }
+            // Another chat has opened, and Claude isn't answering in it: he turns up there anew.
+            if (this._movedAt && now() - this._movedAt > 700) {
+                this._movedAt = 0;
+                this._brain.startOver();
+                if (!this._news.turn && this._opacity === 255 && now() - this._arrivedAt > ARRIVES_AGAIN)
+                    this._arrive();
+            }
+        }
+        if (this._opacity === 0 && this._stage.opacity === 0)
+            return GLib.SOURCE_CONTINUE;
+        const isWatched = global.display.focus_window === this._window;
+        if (this._clawd.step(isWatched, !this._isLively()))
+            this._stage.paintParts(this._clawd.parts);
+        return GLib.SOURCE_CONTINUE;
+    }
+
+    _pressed(event) {
+        const button = {1: 'left', 3: 'right'}[event.get_button()];
+        const [isIn, x, y] = this._stage.transform_stage_point(...event.get_coords());
+        if (button && isIn && this._clawd) {
+            this._clawd.press(x / this._stage.unit, y / this._stage.unit, button, !this._isLively(),
+                () => this._extension.openWardrobe(this._window));
+        }
+        return Clutter.EVENT_STOP;
+    }
+
+    /** Something was picked in the wardrobe. */
+    resettle() {
+        if (this._stage && this._box)
+            this._place(false);
+    }
+
+    /** For looking into it when something is off: what he sees now, without a word of the chat. */
+    describe() {
+        return {news: this._news, scene: this._clawd?.scene, shown: this._opacity === 255, at: this._at, room: this._clawd?.room, helpers: this._clawd?.live.helpers.length, restarts: this._crashes};
+    }
+
+    _after(ms, work) {
+        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            this._timers.delete(id);
+            work();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._timers.add(id);
+        return id;
+    }
+
+    destroy() {
+        this._cancel?.cancel();
+        this._process?.force_exit();
+        this._timers.forEach(id => GLib.source_remove(id));
+        this._timers.clear();
+        this._stop();
+        this._leave();
+        this.windows.forEach((ids, window) => ids.forEach(id => window.disconnect(id)));
+        this.windows.clear();
+    }
+}
+
+export default class ClawdChat extends Extension {
+    enable() {
+        this._companions = new Map();
+        this._waiting = new Map();
+        const {class: name, program} = this._rules().window;
+        this._isClaude = new RegExp(name, 'i');
+        this._isClaudeProgram = new RegExp(program, 'i');
+        this.lastArrival = readArrival();
+        this.settings = readSettings();
+        this._network = Gio.NetworkMonitor.get_default();
+        this.isOnline = this._network.network_available;
+        this._networkId = this._network.connect('network-changed', (_, isOnline) => (this.isOnline = isOnline));
+
+        const dir = Gio.File.new_for_path(SETTINGS_DIR);
+        this._monitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        this._monitor.connect('changed', () => {
+            if (this._readId)
+                return;
+            this._readId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
+                this._readId = 0;
+                this.settings = readSettings();
+                this._companions.forEach(one => one.resettle());
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+
+        global.display.connectObject(
+            'window-created', (_, window) => this._meet(window),
+            'notify::focus-window', () => this._companions.forEach(one => one.refocus()), this);
+        global.get_window_actors().forEach(actor => this._meet(actor.meta_window));
+    }
+
+    _rules() {
+        const [, bytes] = GLib.file_get_contents(`${this.path}/rules.json`);
+        return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    _meet(window) {
+        if (this._take(window))
+            return;
+        // On Wayland a window only says whose it is a moment after it was made.
+        const ids = [
+            window.connect('notify::wm-class', () => this._take(window) && this._forget(window)),
+            window.connect('unmanaged', () => this._forget(window)),
+        ];
+        this._waiting.set(window, ids);
+    }
+
+    _forget(window) {
+        this._waiting.get(window)?.forEach(id => window.disconnect(id));
+        this._waiting.delete(window);
+    }
+
+    _take(window) {
+        const name = window.get_wm_class() ?? '';
+        if (name === WARDROBE && this._besides) {
+            this._putBeside(window, this._besides);
+            this._besides = null;
+            return true;
+        }
+        const pid = window.get_pid();
+        if (window.get_window_type() !== Meta.WindowType.NORMAL || !(this._isClaude.test(name) || this._runs(pid)))
+            return false;
+        if (!this._companions.has(pid))
+            this._companions.set(pid, new Companion(this, pid));
+        this._companions.get(pid).add(window);
+        return true;
+    }
+
+    /** Whether this is the Claude app by the program it runs, whatever its window calls itself. */
+    _runs(pid) {
+        try {
+            return this._isClaudeProgram.test(GLib.file_read_link(`/proc/${pid}/exe`));
+        } catch {
+            return false;
+        }
+    }
+
+    dismiss(pid) {
+        this._companions.get(pid)?.destroy();
+        this._companions.delete(pid);
+    }
+
+    openWardrobe(window) {
+        this._besides = window;
+        try {
+            Gio.Subprocess.new(['gjs', '-m', `${this.path}/wardrobe.js`], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+        } catch (e) {
+            Main.notifyError('Clawd', e.message);
+        }
+        // Open already, it only comes to the front.
+        const open = global.get_window_actors().map(actor => actor.meta_window).find(one => one.get_wm_class() === WARDROBE);
+        if (open)
+            Main.activateWindow(open);
+    }
+
+    /** Next to Claude's window if there is room for it, or else over the side he isn't on. */
+    _putBeside(wardrobe, window) {
+        const actor = wardrobe.get_compositor_private();
+        const settle = () => {
+            const [mine, claude] = [wardrobe.get_frame_rect(), window.get_frame_rect()];
+            const area = window.get_work_area_current_monitor();
+            const gap = 12;
+            const right = claude.x + claude.width + gap;
+            const left = claude.x - gap - mine.width;
+            const x = right + mine.width <= area.x + area.width ? right : left >= area.x ? left : Math.max(area.x, claude.x + gap * 2);
+            const y = Math.max(area.y, Math.min(claude.y + (claude.height - mine.height) / 2, area.y + area.height - mine.height));
+            wardrobe.move_frame(true, Math.round(x), Math.round(y));
+            Main.activateWindow(wardrobe);
+        };
+        const id = actor.connect('first-frame', () => {
+            actor.disconnect(id);
+            if (this._companions)
+                settle();
+        });
+    }
+
+    /** gdbus … Eval can ask this while something is being looked into. */
+    describe() {
+        return [...this._companions.values()].map(one => one.describe());
+    }
+
+    disable() {
+        global.display.disconnectObject(this);
+        [...this._waiting.keys()].forEach(window => this._forget(window));
+        this._companions.forEach(one => one.destroy());
+        this._companions = this._waiting = null;
+        if (this._readId)
+            GLib.source_remove(this._readId);
+        this._readId = 0;
+        this._monitor.cancel();
+        this._monitor = null;
+        this._network.disconnect(this._networkId);
+        this._network = this._besides = null;
+    }
+}
