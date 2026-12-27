@@ -12,11 +12,41 @@ A small Clawd who stands on the message box of the Claude desktop app on Ubuntu,
 
 You need **Ubuntu 26.04** with GNOME 50, and the Claude desktop app.
 
+### The easy way
+
+<img align="right" src="docs/app.png" width="230" alt="The Clawd app: Clawd is on, with buttons to open his wardrobe and to take him off">
+
+1. Download **[clawd-ubuntu.deb](https://github.com/itsashiish/clawd-ubuntu/releases/latest/download/clawd-ubuntu.deb)**.
+2. Open your Downloads folder and double-click it. The App Center opens.
+3. Click **Install** and type your password. Ubuntu may warn that it doesn't know who made it. That's normal for anything from outside its store.
+4. Open **Clawd** from your apps and click **Put Clawd on**.
+5. Click **Restart**. Then open Claude, and there he is.
+
+**To update him:** do steps 1 to 3 again, open **Clawd** and click **Update Clawd**. No restart.
+
+**To remove him:** open **Clawd** and click **Take Clawd off** first. Then uninstall Clawd like any other app.
+
+<details>
+<summary><b>Double-clicking does nothing, or says no app is installed for it?</b></summary>
+<br>
+
+Right-click the file, choose **Open With** and pick **App Center**. If that isn't there either, open the Terminal app, paste this line and press Enter:
+
+```
+sudo apt install ~/Downloads/clawd-ubuntu.deb
+```
+
+It asks for your password and shows nothing while you type it. Then go on with step 4.
+
+</details>
+
+### From a terminal
+
 ```
 git clone https://github.com/itsashiish/clawd-ubuntu.git && cd clawd-ubuntu && bash install.sh
 ```
 
-Then **restart the laptop once**, because logging out isn't enough. No sudo, no downloads, nothing to set up.
+Then **restart the laptop once**, because logging out isn't enough. No sudo and no downloads.
 
 **To update him:** `git pull && bash install.sh`, with no restart
 
@@ -188,6 +218,7 @@ He sees **what kind** of thing Claude is doing. To find that out, `watch.py` rea
 <summary><b>Exactly what he changes and keeps</b></summary>
 
 - `install.sh` adds one extension for your user, `clawd-chat@itsashiish`, and turns on one GNOME setting, `toolkit-accessibility`. `uninstall.sh` puts both back.
+- The .deb puts its files in `/usr/share/clawd-ubuntu` and adds the Clawd app. It changes nothing else until you click **Put Clawd on**, which runs `install.sh`.
 - `~/.config/clawd-chat/` keeps your outfits, favourites and switches, how the setting was before, and the previous version of him after an update.
 - `~/.cache/clawd-chat-arrival` keeps the number of the way he last turned up.
 - `uninstall.sh` leaves your outfits. `uninstall.sh --all` takes them too.
@@ -233,6 +264,7 @@ bash install.sh        # puts your copy on the message box
 | `extension/settings.js` | keeps outfits, favourites and switches |
 | `extension/check.py` | writes the check file |
 | `extension/clawd.js` | built from `src/` and `busy-clawd/`, not edited by hand |
+| `package/` | the Clawd app, and `build-deb.sh`, which makes the .deb |
 | `src/brain.ts` | what he makes of what Claude does |
 | `src/engine.ts` | runs the original drawing and movement |
 | `src/figures.ts` | the wardrobe's pictures, taken over from the original |

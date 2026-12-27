@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Clawd
+Comment=Put Clawd on Claude's message box
+Exec=gjs -m /usr/share/clawd-ubuntu/setup.js
+Icon=clawd-ubuntu
+Categories=Utility;GTK;
+Keywords=claude;mascot;wardrobe;
+Terminal=false

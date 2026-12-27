@@ -2,3 +2,4 @@ __pycache__/
 *.zip
 node_modules/
 clawd-check.txt
+*.deb
