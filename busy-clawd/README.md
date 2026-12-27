@@ -1,0 +1,1 @@
+These files are from [samyin999/busy-clawd](https://github.com/samyin999/busy-clawd) v1.5.0 (commit bb70149), unchanged, under its [MIT licence](LICENSE). They hold all of Clawd's drawing, movement, outfits, idles and arrivals. Only the files this version builds from are here. For the original, go to that repository.

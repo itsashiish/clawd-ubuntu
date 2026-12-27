@@ -1,0 +1,93 @@
+{
+  "_about": "Everything Clawd goes by to know what Claude is doing. If the Claude app changes its wording, change it here and nowhere else. Patterns are regular expressions; capital letters don't matter. The first list that matches wins.",
+
+  "window": {
+    "_about": "The app's own name for its window. Never the title: a browser tab can be called Claude too.",
+    "class": "^(claude|claude-desktop|com\\.anthropic\\.claude.*)$",
+    "program": "/claude(-desktop)?(/|$)"
+  },
+
+  "place": {
+    "_about": "Only the Chat section. An address or a chosen tab that matches 'not_chat' hides him. 'box' is the message box; 'pad' is used only when the app doesn't say how large the box is: left of its buttons, above the first line, right, below, around what it holds, and above a file.",
+    "not_chat_address": "/(code|claude-code[^/]*|cowork|epitaxy|local_sessions|tasks?|agents?|settings|login|artifacts?)(/|$|\\?)",
+    "tabs": "^(chat|cowork|code)$",
+    "chat_tab": "^chat$",
+    "box": "prompt|message|reply|write|ask|chat|claude",
+    "not_box": "^(search|find|filter|rename|edit)\\b",
+    "not_in_box": "scroll|jump|latest|bottom|newest|upgrade|dismiss|new messages?",
+    "pad": [15, 21, 15, 12, 11, 18],
+    "covers_him": ["menu", "list box", "dialog", "alert dialog"]
+  },
+
+  "turn": {
+    "_about": "Claude is answering while there is a button with one of these names in the message box.",
+    "stop": "^(stop|cancel)( (response|responding|generating|generation|streaming|claude|research|answer|message))?$",
+    "live": "^claude is (responding|thinking|working|typing|writing)"
+  },
+
+  "not_steps": "^(?:copy|retry|regenerate|edit$|edit message|share|send|stop|cancel|add |scroll|good response|bad response|give |model|open sidebar|close|new chat|read aloud|show (more|less)|download|play|voice|dictate|use voice|press and hold|expand|collapse|more options|rename|star|unstar|delete|previous|next|upgrade|dismiss|try again|view (all|plans)|chat|cowork|code$|search$|projects|artifacts|customize|menu|back|forward|settings|thinking$|research$|extended|opus|sonnet|haiku|fable|claude)\\b",
+
+  "lines": {
+    "_about": "Chat puts several steps on one line, such as: Reading a file, running 2 commands 17m 54s. The line is taken apart at its commas; 'time' is dropped, and 'count' says how many of a kind there are. 'failed' brings the red cross.",
+    "time": "(\\s*\\d+\\s?(h|hr|m|min|s|sec))+\\s*$",
+    "count": "^[a-z]+(?: (?:the|your|my))? (\\d{1,3}) (?:[a-z-]+ )?(?:files?|commands?|pages?|sites?|websites?|search(?:es)?|queries|times|steps?|actions?|tools?|images?|documents?|docs|artifacts?|edits?|scripts?|tests?|connectors?|apps?|skills?|folders?|chats|agents?)\\b",
+    "actions": "\\((\\d{1,3}) (?:actions?|steps?|times)\\)",
+    "more": "^(?:and )?(\\d{1,3}) (?:more|other)( steps?| actions?)?$",
+    "failed": "^(?:and )?(\\d{1,3}) (?:failed|errors?|didn.?t work)$"
+  },
+
+  "status": {
+    "_about": "For the Duet section, which shows a short line such as: Thinking it through. It counts as an answer going on for as long as it is there. 'tasks' brings three minis. What isn't listed here goes by 'steps' below, and any other word that ends in ing is thinking. 'address' is where whole buttons may be such a line too.",
+    "box": "^(message #|reply to task)",
+    "address": "/(messages|duet|hearth|aibo)(/|$|\\?|#)",
+    "words": 7,
+    "kinds": [
+      ["think", "^(thinking|working (it|this|that|things) out|mulling|figuring|considering|planning|getting (ready|started|going|set)|starting|warming up|waiting|catching up|taking (a look|stock)|deciding|weighing|sorting (it|this|things) out|pondering)\\b"],
+      ["tasks", "^(working on (your |the |\\d+ |some |a few |several )?(tasks|things|projects)|handling (your|the|\\d+) (tasks|things)|juggling|running (your|\\d+) tasks|checking (in )?on (your|the) tasks)\\b"],
+      ["read", "^(read(ing)?\\b|remembering|recalling|checking|looking (at|through|over|into|in)|going (through|over)|opening|reviewing|search(ing)? (your|my|through|past|memory|mail|e-?mail|slack|drive|files?|notes))"],
+      ["web", "^(search(ing)?|browsing|looking .{0,20}up|googling|visiting|fetching|clicking)\\b"],
+      ["code", "^(coding|building|making|creating|editing|designing|drawing|fixing|updating)\\b"],
+      ["reply", "^(following up|writing|typing|replying|responding|drafting|answering|composing|wrapping up|finishing|putting (it|this|that|everything) together)\\b"],
+      ["command", "^(working|running|doing|using|connecting|sending|saving|setting|scheduling|booking|handling|testing|installing|asking|calling)\\b"]
+    ]
+  },
+
+  "steps": [
+    ["research", "^(research(ing|ed)?\\b|(starting|started|launching|launched|planning|planned|conducting|conducted) (the |your |a )?(deep )?research|gather(ing|ed) sources|investigat(ing|ed)|\\d+ sources)"],
+    ["read", "^(search(ing|ed) (your|my|through|in|past|previous|project|the project|the file|files?|docs?|documents?|drive|google drive|gmail|e-?mails?|calendar|slack|notion|memory|knowledge|tools|available|conversations?|chats?)|(read|view|review|scan|open|load|extract|list|check|inspect|retriev|recall|remember|analy[sz]|summari[sz]|skimm?|pars|import|examin)(ing|ed|e|es)?\\b|look(ing|ed) (at|through|in|into|over)|found\\b|relevant (chats|files)|got\\b|getting\\b)"],
+    ["web", "^(us(ing|ed) (the |your |a )?(browser|chrome)|download(ing|ed)|search(ing|ed)|brows(ing|ed)|fetch(ing|ed)|visit(ing|ed)|navigat(ing|ed)|look(ing|ed) up|crawl(ing|ed)|google|web search|click(ing|ed)|scroll(ing|ed))\\b"],
+    ["code", "^(writing (code|a file|the file|an? artifact|an? app|an? component|an? page)|wrote\\b|creat(ing|ed)|edit(ing|ed)|updat(ing|ed)|build(ing)?\\b|built\\b|cod(ing|ed)|fix(ing|ed)|design(ing|ed)|draw(ing|n)?\\b|drew\\b|generat(ing|ed)|render(ing|ed)|mak(ing)\\b|made\\b|refactor(ing|ed)|rewr(iting|ote)|present(ing|ed) (files?|the file))"],
+    ["command", "^(run(ning)?\\b|ran\\b|execut(ing|ed)|install(ing|ed)|comput(ing|ed)|calculat(ing|ed)|test(ing|ed)|us(ing|ed)\\b|call(ing|ed)|connect(ing|ed)|request(ing|ed)|send(ing)\\b|sent\\b|sav(ing|ed)|convert(ing|ed)|process(ing|ed))"],
+    ["reply", "^(writ(ing)\\b|respond(ing|ed)|compos(ing|ed)|draft(ing|ed)|typing|answer(ing|ed)|finali[sz](ing|ed))"],
+    ["think", "^(show (thinking|thought)|[a-z][a-z'-]+(ing|ed|ought)\\b)"]
+  ],
+
+  "trouble": [
+    ["limit", "(out of (free )?(messages|usage)|(usage|message|session|weekly|hourly|plan|5-hour) limit (reached|hit)|(reached|hit) your .{0,30}limit|limit reached|limit will reset)"],
+    ["offline", "(you('| a)re offline|no (internet|connection|network)|(lost|losing) (the )?connection|connection (lost|error|interrupted)|can.?t (connect|reach)|unable to connect|reconnecting|check your (internet|network))"],
+    ["error", "(something went wrong|overloaded|internal server error|unexpected (error|capacity)|couldn.?t (respond|complete)|failed to (respond|send)|temporarily unavailable)"],
+    ["stopped", "(was interrupted|response stopped|stopped (responding|by you|generating)|you stopped|cancell?ed)"]
+  ],
+
+  "topics": {
+    "_about": "Outfits by topic, only from the short lines Chat shows while Claude thinks. Used only while nobody wears anything you picked.",
+    "kitchen": "recipes?|cook(ing|ed)?|bak(e|es|ing)|pasta|biryani|curry|dinner|lunch|breakfast|dessert|ingredients?|kitchen|dough|sauce|meals?|snacks?|chai|paneer|chef",
+    "hospital": "health|doctors?|symptoms?|medicines?|medications?|medical|hospital|vitamins?|headaches?|fever|disease|nurses?|clinic|blood test",
+    "space": "space|planets?|rockets?|mars|moon|galax(y|ies)|astronauts?|nasa|isro|orbits?|satellites?|telescope|black holes?|stars",
+    "site": "construction|renovat\\w*|architects?|plumbing|cement|bricks?|scaffold\\w*|concrete|carpent\\w*|flat interior",
+    "court": "kings?|queens?|royal\\w*|empires?|mughal|maratha|palaces?|castles?|monarch\\w*|dynast(y|ies)",
+    "wizards": "magic\\w*|wizards?|spells?|fantasy|dragons?|potions?|hogwarts",
+    "workshop": "christmas|santa|gifts?|presents|secret santa",
+    "sheriff": "cowboys?|western|sheriff|rodeo|desert",
+    "bees": "bees?|honey|hives?|pollinat\\w*",
+    "farm": "farm\\w*|crops?|cows?|tractors?|cattle|agricultur\\w*|poultry",
+    "halloween": "halloween|ghosts?|horror|spooky|haunted|vampires?|zombies?",
+    "snow": "snow\\w*|winter|ski(ing)?|penguins?|himalaya\\w*|ice|glaciers?",
+    "lab": "chemistry|chemicals?|experiments?|physics|biology|molecul\\w*|laborator(y|ies)|science|scientific|equations?",
+    "football": "football|soccer|goal ?keepers?|fifa|world cup|premier league|penalt(y|ies)",
+    "garden": "gardens?|gardening|plants?|flowers?|seeds?|soil|houseplants?|roses?",
+    "film": "films?|movies?|cinema|screenplay|scripts? for|directors?|trailers?|storyboard|short film|youtube",
+    "pirates": "pirates?|ships?|sail\\w*|treasure|ocean|sea|beach(es)?|crabs?|boats?|navy",
+    "gentlemen": "etiquette|wedding|suits?|interview|negotiat\\w*|formal|invest\\w*|stocks?|mutual funds?"
+  }
+}
