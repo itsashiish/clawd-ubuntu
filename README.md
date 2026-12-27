@@ -1,80 +1,242 @@
 # Clawd for Ubuntu
 
-A small Clawd who stands on the message box in the Claude desktop app on Ubuntu and acts out what Claude is doing, in Chat and in Duet.
+A small Clawd who stands on the message box of the Claude desktop app on Ubuntu, and acts out what Claude is doing. In **Chat** and in **Duet**.
 
-![Clawd on the message box, thinking, working and celebrating](docs/in-action.gif)
+![Clawd thinks, searches the web, works beside three minis, writes the answer and celebrates](docs/response.gif)
 
-> ### This is samyin999's Clawd
-> All of his drawing, movement, idles, arrivals and outfits come from **[busy-clawd](https://github.com/samyin999/busy-clawd) by [samyin999](https://github.com/samyin999)**, used unchanged under the MIT licence. The original lives in the Code section of the Claude app. This version puts him on Chat and Duet, on Ubuntu. If you like him, star [the original](https://github.com/samyin999/busy-clawd).
+> **He is [samyin999](https://github.com/samyin999)'s Clawd.** Every pixel of him, his movement, idles, arrivals and outfits come from **[busy-clawd](https://github.com/samyin999/busy-clawd)**, unchanged, under the MIT licence. The original is a plugin for the app's Code tab. This one brings him to Chat and Duet on Ubuntu. If he makes you smile, [star the original](https://github.com/samyin999/busy-clawd).
 >
-> Fan-made. Not made, endorsed or supported by Anthropic or by samyin999. Clawd and the Claude logo belong to Anthropic.
-
-## What you need
-
-- Ubuntu 26.04 with GNOME 50 on Wayland
-- The Claude desktop app
+> Fan-made. Not made, endorsed or supported by Anthropic. Clawd and the Claude logo belong to Anthropic.
 
 ## Install
+
+You need **Ubuntu 26.04** with GNOME 50, and the Claude desktop app.
 
 ```
 git clone https://github.com/itsashiish/clawd-ubuntu.git && cd clawd-ubuntu && bash install.sh
 ```
 
-Then **restart the laptop**. Logging out is not enough the first time. No sudo and no downloads.
+Then **restart the laptop once**, because logging out isn't enough. No sudo, no downloads, nothing to set up.
 
-- **Update:** `git pull && bash install.sh`, with no restart
-- **Remove:** `bash uninstall.sh`
+**To update him:** `git pull && bash install.sh`, with no restart
 
-## What he does
+**To remove him:** `bash uninstall.sh`
 
-| Claude | Clawd |
-| --- | --- |
-| Thinks | Thinks on his feet, or at his desk once work has begun |
-| Searches, reads, writes code, runs a command | Has that on his screen |
-| Does several steps at once | Brings a mini for each, up to five. A failed one shows a red cross |
-| Researches | Brings all five minis and watches their progress |
-| Writes the answer | Types a page |
-| Finishes | Hops twice |
-| Is stopped, offline or out of messages | Waits, keeps trying, or puts on a nightcap |
-| Does nothing | Has 24 things to pass the time with, then falls asleep |
+## While Claude works
 
-In Duet he follows the status line, such as *Thinking it through*, *Reading your memory* or *Working on your tasks*.
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/thinking.gif" alt="Clawd stands under a thought bubble"><br><b>Your message arrives</b><br>He thinks on his feet</td>
+<td align="center" width="33%"><img src="docs/web.gif" alt="Clawd hops on a keyboard while a web page loads"><br><b>Searching the web</b><br>Pages loading</td>
+<td align="center" width="33%"><img src="docs/read.gif" alt="A highlighted line moves down a page"><br><b>Reading a file</b><br>A highlighted line</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/code.gif" alt="Clawd at a screen full of code"><br><b>Writing code</b><br>Red line out, green line in</td>
+<td align="center"><img src="docs/command.gif" alt="Clawd behind a laptop with a terminal"><br><b>Running a command</b><br>A terminal</td>
+<td align="center"><img src="docs/reply.gif" alt="Clawd types and a page fills with lines"><br><b>Writing the answer</b><br>A page filling up</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/done.gif" alt="Clawd leaves his desk, hops and smiles"><br><b>Finished</b><br>Two small hops</td>
+<td align="center"><img src="docs/offline.gif" alt="A signal on the screen never gets through"><br><b>No connection</b><br>He keeps trying</td>
+<td align="center"><img src="docs/limit.gif" alt="Clawd in a nightcap sips cocoa"><br><b>Out of messages</b><br>Nightcap and cocoa</td>
+</tr>
+</table>
 
-![Minis in Chat, and Clawd following Duet's status line](docs/chat-and-duet.png)
+Each answer gets one of five computers at random, and he keeps it until the work is over.
 
-**Click him** and he waves. **Right-click him** for his wardrobe: hats, clothes, accessories, sets and teams, for him and all five minis. The gear there has his size and switches.
+## The minis
 
-![The wardrobe window](docs/wardrobe.png)
+Chat puts several steps on one line, like *Reading a file, running 2 commands*. He takes that line apart and brings a mini for each step.
 
-<sub>These pictures were taken on a test copy of the app's layout.</sub>
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/minis.gif" alt="Three minis with laptops pop up, work, hop and leave"><br><b>Several steps at once</b><br>A mini for each one, up to five</td>
+<td align="center" width="50%"><img src="docs/failed.gif" alt="A mini's laptop shows a red cross and it ducks away"><br><b>A step fails</b><br>A red cross, a shrug, and it's gone</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/research.gif" alt="All five minis work while Clawd watches a bar for each"><br><b>Research</b><br>All five, with a bar for each on his screen</td>
+<td align="center"><img src="docs/company.gif" alt="Five minis beside Clawd while he waits"><br><b>Keeping him company</b><br>They can stay while he waits. It's a switch</td>
+</tr>
+</table>
+
+Opening old steps, folding them or scrolling past them changes nothing. Only the line Claude is on now counts.
+
+## In Duet
+
+Duet shows one short status line while it works, and he plays the part.
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/duet-think.gif" alt="Thinking it through: Clawd under a thought bubble"></td>
+<td align="center" width="50%"><img src="docs/duet-memory.gif" alt="Reading your memory: Clawd reads a page"></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/duet-tasks.gif" alt="Working on your tasks: Clawd and three minis"></td>
+<td align="center"><img src="docs/duet-it.gif" alt="Working on it: Clawd at a terminal"></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/duet-file.gif" alt="Reading a file: Clawd with a page"></td>
+<td align="center"><img src="docs/duet-follow.gif" alt="Following up: Clawd types a page"></td>
+</tr>
+</table>
+
+With the sidebar open there are two message boxes. He stands on the one you type in.
+
+## He dresses for the subject
+
+![Clawd and his minis become cooks, astronauts and a film crew](docs/topics.gif)
+
+Ask about a biryani and the kitchen crew turns up. Ask about black holes and it's a space mission. He knows **18 subjects**, and only does it while he isn't wearing something you picked.
+
+## He keeps his feet on the box
+
+![The message box grows with lines and a picture, and Clawd rides up and down on its edge](docs/height.gif)
+
+New lines, pictures, files, a wider window, Duet's sidebar: he rides the top edge up and down with it.
+
+## The rest of the time
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/idle.gif" alt="A butterfly visits Clawd"><br><b>Waiting for you</b><br>One of 24 small idles</td>
+<td align="center" width="33%"><img src="docs/asleep.gif" alt="Clawd sleeps standing up"><br><b>Five quiet minutes</b><br>He falls asleep</td>
+<td align="center" width="33%"><img src="docs/click.gif" alt="Clawd is clicked, smiles and waves"><br><b>You click him</b><br>A smile and a wave. The minis do it too</td>
+</tr>
+</table>
+
+<details>
+<summary><b>See all 24 idles</b></summary>
+<br>
+
+![All 24 idles, each with its name](docs/idles.gif)
+
+<sub>Picture by samyin999, from busy-clawd.</sub>
+
+</details>
+
+<details>
+<summary><b>See the nine ways he turns up</b></summary>
+<br>
+
+![All nine arrivals, each with its name](docs/arrivals.gif)
+
+<sub>Picture by samyin999, from busy-clawd.</sub>
+
+</details>
+
+## The wardrobe
+
+![Clawd and his five minis change from pirates into astronauts, wizards, a football team, Halloween and cooks](docs/wardrobe.gif)
+
+**Right-click him** and his wardrobe opens in a window of its own.
+
+<p align="center"><img src="docs/wardrobe.png" width="460" alt="The wardrobe window: Clawd and his minis as pirates, a row of tabs, and hats to pick from"></p>
+
+- **Teams** dress all six of them at once. There are 19.
+- **Sets** are one team member's whole outfit, for whoever you pick at the top.
+- **Hats, clothes and accessories:** about 120 of them, for him or for any mini.
+- **Favourites:** put a look together, press the star, and it's one click away.
+- **The gear** has his size, dressing for the subject, and whether the minis help or keep him company.
+
+It all stays on after a restart and after an update.
+
+## How it works
+
+The original is a plugin, and plugins only reach the Code tab. Chat and Duet have no way in. So here he comes from the outside: the desktop draws him, and the Claude app is never changed.
+
+```mermaid
+flowchart LR
+    A["Claude app<br>Chat or Duet"] -->|"what a screen reader sees"| B["watch.py<br>finds the message box<br>and the kind of work"]
+    B -->|"places, kinds, numbers"| C["brain.ts<br>picks the scene,<br>the minis, the outfit"]
+    C --> D["busy-clawd<br>draws and moves him"]
+    D --> E["GNOME extension<br>paints him on<br>Claude's window"]
+```
+
+**1. Seeing.** Linux apps describe their windows for screen readers. `watch.py` reads that a few times a second: where the message box is, whether Claude is answering, and which short line it shows. All the wording he goes by is in one file, `rules.json`.
+
+**2. Deciding.** `brain.ts` takes the place of the part that followed a Claude Code session. It turns "reading a file, running 2 commands" into a scene and three minis.
+
+**3. Drawing.** samyin999's own code turns that into a list of coloured rectangles, 30 times a second, exactly as in the original.
+
+**4. Standing there.** A GNOME Shell extension paints them as part of Claude's own window. So he moves with it, minimises with it, and goes behind whatever covers it.
+
+<details>
+<summary><b>What was tricky</b></summary>
+
+- **The app describes nothing until it's asked.** GNOME's accessibility setting has to be on before Claude starts. That is why the first install needs a restart.
+- **The message box doesn't say how big it is.** The app names the text field, not the rounded box around it. With more lines, pictures or the sidebar open, the right box is a different one each time, so he works out which.
+- **Old steps look like new ones.** Open a finished step and its rows appear just as fresh work does. The running clock on the line is what tells them apart.
+- **A browser tab can be called Claude too.** He goes by the program, never by the window's title.
+- **GNOME reads an extension's files only once.** Each version gets a folder of its own, which is how updates work without a restart.
+
+</details>
 
 ## Privacy
 
-To know what Claude is doing, he reads the Claude window through GNOME's accessibility service, as a screen reader does. Everything stays on your computer. He uses no network, and saves none of your chats. The only things he keeps are your outfits and switches, in `~/.config/clawd-chat/`.
+He sees **what kind** of thing Claude is doing. To find that out, `watch.py` reads the Claude window as a screen reader does, compares what it sees with `rules.json` in memory, and lets it go. It passes on places, kinds and numbers, never words. Nothing you or Claude write is saved, and he uses no network.
 
-`install.sh` changes two things: it adds the extension, and it turns on GNOME's `toolkit-accessibility` setting. `uninstall.sh` puts both back.
+<details>
+<summary><b>Exactly what he changes and keeps</b></summary>
 
-## If something is off
+- `install.sh` adds one extension for your user, `clawd-chat@itsashiish`, and turns on one GNOME setting, `toolkit-accessibility`. `uninstall.sh` puts both back.
+- `~/.config/clawd-chat/` keeps your outfits, favourites and switches, how the setting was before, and the previous version of him after an update.
+- `~/.cache/clawd-chat-arrival` keeps the number of the way he last turned up.
+- `uninstall.sh` leaves your outfits. `uninstall.sh --all` takes them too.
+
+</details>
+
+## Good to know
+
+- **Chat and Duet only.** In the Code tab, use [the original](https://github.com/samyin999/busy-clawd).
+- **He hides** when a menu opens where he stands.
+- **Narrow windows** show fewer minis, and with animations off in GNOME he keeps still.
+- **An update to the Claude app** can change its wording or layout. If he stops noticing something, `rules.json` is the place to look.
+- Made on Ubuntu 26.04 with GNOME 50 on Wayland. On another version `install.sh` stops and changes nothing.
+
+<details>
+<summary><b>Something is off?</b></summary>
+<br>
 
 ```
 python3 -I ~/.local/share/gnome-shell/extensions/clawd-chat@itsashiish/check.py
 ```
 
-It writes `clawd-check.txt` to your Desktop, which says what he can and can't see. Read it through before you share it in an issue.
+It puts `clawd-check.txt` on your Desktop, which says what he can and can't see. Read it through before you add it to an issue.
 
-An update to the Claude app can change its wording or layout. The words he goes by are all in `extension/rules.json`.
+</details>
 
-## How it's made
+<details>
+<summary><h2>Working on him</h2></summary>
 
-| Path | What's in it |
-| --- | --- |
-| `busy-clawd/` | samyin999's original files, unchanged |
-| `src/` | `brain.ts` turns what Claude is doing into a scene, `engine.ts` and `figures.ts` run the original drawing code |
-| `extension/watch.py` | Finds the message box and what Claude is doing |
-| `extension/main.js` | Draws him as part of Claude's own window |
-| `extension/wardrobe.js` | The wardrobe window |
-| `extension/clawd.js` | Built from `busy-clawd/` and `src/`. Rebuild it with `src/build.sh`, which needs esbuild |
+```
+npm install --global esbuild
+sh src/build.sh        # builds extension/clawd.js
+bash install.sh        # puts your copy on the message box
+```
+
+| File | What's in it |
+|---|---|
+| `extension/watch.py` | finds the message box and what kind of thing Claude is doing |
+| `extension/rules.json` | every word he goes by, and the 18 subjects |
+| `extension/main.js` | paints him on Claude's window and hears clicks |
+| `extension/extension.js` | loads the newest version of him |
+| `extension/wardrobe.js` | the wardrobe's window |
+| `extension/settings.js` | keeps outfits, favourites and switches |
+| `extension/check.py` | writes the check file |
+| `extension/clawd.js` | built from `src/` and `busy-clawd/`, not edited by hand |
+| `src/brain.ts` | what he makes of what Claude does |
+| `src/engine.ts` | runs the original drawing and movement |
+| `src/figures.ts` | the wardrobe's pictures, taken over from the original |
+| `busy-clawd/` | samyin999's own files, unchanged |
+
+The GIFs here are drawn by the same code that runs on your desktop, on a drawn message box.
+
+</details>
+
+## Thanks
+
+To **[samyin999](https://github.com/samyin999)** for [busy-clawd](https://github.com/samyin999/busy-clawd). He is a joy to have around, and there would be nothing here without it.
 
 ## Licence
 
-[MIT](LICENSE), like the original. That doesn't cover the Clawd character or the Claude logo, which are Anthropic's.
+The code is [MIT](LICENSE), like the original. That doesn't cover the Clawd character or the Claude logo, which are Anthropic's.
