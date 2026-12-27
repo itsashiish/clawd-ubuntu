@@ -3,6 +3,7 @@ import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {alone, cardsOf, favouritesFrom, idOfAll, isDressed, lookOf, namesOf, NOBODY, PARTS, SEATS, TABS, titleOf, withLook} from './clawd.js';
@@ -99,8 +100,11 @@ class Wardrobe {
             const made = new Adw.SwitchRow({title, subtitle, active: this.kept[key]});
             made.connect('notify::active', () => { this.kept[key] = made.active; this.save(); });
             list.append(made);
+            return made;
         };
-        row('topics', 'Dress for the topic', 'Only while nobody wears anything you picked');
+        const topics = row('topics', 'Dress for the subject', 'Cooks for a recipe, astronauts for black holes');
+        const over = row('topicsOver', 'Even over what you picked', 'Your own outfit comes back 90 seconds after the answer');
+        topics.bind_property('active', over, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
         row('minis', 'Minis help out', 'One for each search, file or app step, and all five for Research');
         row('company', 'Minis keep him company', 'They stay beside him while he waits');
         const sizes = ['Small', 'Normal', 'Large'];

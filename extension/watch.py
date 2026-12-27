@@ -24,8 +24,9 @@ GROWS_FOR = 1.6    # seconds that an answer still counts as being written after 
 SETTLED = 0.7      # seconds without a stop button before an answer counts as over
 BETWEEN = 1.8      # the same without a status line, which comes and goes
 STOPPED = 3.0      # seconds after which a clock that stands still is no longer running
-STALE = 240.0      # seconds after which a status line that never changed is taken for part of a message
+STALE = 900.0      # seconds after which a status line that never changed is taken for part of a message
 LEAST_FOR_BOX = 200
+LINES_UP = 420     # how far over the message box a status line can be
 EVERY = 6.0        # seconds between two looks at the conversation while nothing is going on
 
 
@@ -70,10 +71,16 @@ def is_on(node, *states):
 
 
 def find(node, roles, most=0, newest=False):
+    """
+    What is in a node, first or newest first. With a limit the service always counts from the top, also when it is asked
+    for the reverse order. So for the newest it has to name them all, and only those that are wanted are looked at.
+    """
     rule = Atspi.MatchRule.new(Atspi.StateSet.new([]), Atspi.CollectionMatchType.ALL, {}, Atspi.CollectionMatchType.ALL,
                                list(roles), Atspi.CollectionMatchType.ANY, [], Atspi.CollectionMatchType.ALL, False)
-    order = Atspi.CollectionSortOrder.REVERSE_CANONICAL if newest else Atspi.CollectionSortOrder.CANONICAL
-    return [n for n in quiet(lambda: node.get_collection_iface().get_matches(rule, order, most, True), []) or [] if n is not None]
+    found = quiet(lambda: node.get_collection_iface().get_matches(rule, Atspi.CollectionSortOrder.CANONICAL, 0 if newest else most, True), []) or []
+    if newest:
+        found = found[::-1][:most or None]
+    return [n for n in found if n is not None]
 
 
 def overlap(a, b):
@@ -118,7 +125,8 @@ class Screen:
                     if not is_on(entry, S.SHOWING, S.EDITABLE):
                         continue
                     at, name = rect(entry), words(entry)
-                    if at is None or at[2] < LEAST_FOR_BOX or self.rules["not_box"].search(name) or (name and not self.rules["box"].search(name)):
+                    hint = name or (quiet(entry.get_attributes, {}) or {}).get("placeholder-text", "")
+                    if at is None or at[2] < LEAST_FOR_BOX or self.rules["not_box"].search(hint) or (name and not self.rules["box"].search(name)):
                         continue
                     found.append((entry, at, frame, page))
         return found
@@ -395,8 +403,11 @@ def statuses(screen, main, where, box, is_his):
     # Chat has a stop button, and lines of steps that look just the same, so there only what is announced counts.
     shown = find(main, [R.STATIC, R.LABEL, R.BUTTON], 120, True) if is_duet else []
     for n, is_spoken in [(n, True) for n in spoken] + [(n, False) for n in shown]:
-        kind = status_of(words(n), rules)
         r = rect(n)
+        if not is_spoken and is_his(r) and 0 <= r[1] + r[3] < box[1] - LINES_UP * by:
+            # From here on up it is all messages, and a long conversation has a great many.
+            break
+        kind = status_of(words(n), rules)
         if not is_spoken:
             # Further up than the last few lines there are only messages.
             if not is_his(r) or r[1] < 0 or r[1] > box[1] + box[3] + 60 * by or inside(r, box, 0):
@@ -418,6 +429,30 @@ def statuses(screen, main, where, box, is_his):
             if one not in found:
                 found.append(one)
     return found[::-1]
+
+
+def troubled(screen, chrome, box, larger, rules, out):
+    """Adds what is said in the places for short notices, and right around the message box."""
+    live = [n for n in find(screen.page, [R.STATUS_BAR, R.NOTIFICATION, R.ALERT], 20)]
+    said, troubles = [], [99]
+    for n in live:
+        said += [words(n)] + [words(k) for k in find(n, [R.STATIC, R.LABEL, R.PARAGRAPH], 6)]
+    above = quiet(chrome.get_parent) if chrome is not None else None
+    for k in range(quiet(above.get_child_count, 0) if above is not None else 0):
+        near = quiet(lambda: above.get_child_at_index(k))
+        r = near and rect(near)
+        # Only a line or two just over or under the box, never the conversation.
+        if r and 0 < r[3] < 90 * larger and (0 <= box[1] - (r[1] + r[3]) < 60 * larger or 0 <= r[1] - (box[1] + box[3]) < 60 * larger):
+            said += [words(near)] + [words(k2) for k2 in find(near, [R.STATIC, R.LABEL, R.PARAGRAPH], 6)]
+    for text in said:
+        if not text or len(text) > 300:
+            continue
+        if rules["live"].search(text):
+            out.stop = True
+        troubles.append(next((i for i, (_, r) in enumerate(rules["trouble"]) if r.search(text)), 99))
+    if min(troubles) < 99:
+        out.trouble = rules["trouble"][min(troubles)][0]
+    return out
 
 
 def look(screen, pid, is_full=True):
@@ -472,6 +507,10 @@ def look(screen, pid, is_full=True):
     out.status = [] if out.stop else statuses(screen, main, where, box, is_his)
     if not is_full:
         return out
+    if not out.stop and screen.is_duet(where):
+        # The status line says it all there, and reading a long conversation as well would make him late.
+        out.lines, out.letters = [], (0, 0)
+        return troubled(screen, chrome, box, larger, rules, out)
 
     # The buttons, newest first: those of the message box, and what Claude has been doing.
     lines, is_past = [], False
@@ -504,26 +543,7 @@ def look(screen, pid, is_full=True):
                 texts.append(r)
     out.lines, opened = sort_lines(lines[::-1], texts, larger)
 
-    # What is said in the places for short notices, and right around the message box.
-    live = [n for n in find(screen.page, [R.STATUS_BAR, R.NOTIFICATION, R.ALERT], 20)]
-    said, troubles = [], [99]
-    for n in live:
-        said += [words(n)] + [words(k) for k in find(n, [R.STATIC, R.LABEL, R.PARAGRAPH], 6)]
-    above = quiet(chrome.get_parent) if chrome is not None else None
-    for k in range(quiet(above.get_child_count, 0) if above is not None else 0):
-        near = quiet(lambda: above.get_child_at_index(k))
-        r = near and rect(near)
-        # Only a line or two just over or under the box, never the conversation.
-        if r and 0 < r[3] < 90 * larger and (0 <= box[1] - (r[1] + r[3]) < 60 * larger or 0 <= r[1] - (box[1] + box[3]) < 60 * larger):
-            said += [words(near)] + [words(k2) for k2 in find(near, [R.STATIC, R.LABEL, R.PARAGRAPH], 6)]
-    for text in said:
-        if not text or len(text) > 300:
-            continue
-        if rules["live"].search(text):
-            out.stop = True
-        troubles.append(next((i for i, (_, r) in enumerate(rules["trouble"]) if r.search(text)), 99))
-    if min(troubles) < 99:
-        out.trouble = rules["trouble"][min(troubles)][0]
+    troubled(screen, chrome, box, larger, rules, out)
 
     # How long the newest lines are, never what they say, so that he sees an answer being written.
     out.letters, out.is_code, seen, is_past = 0, False, 0, False
@@ -589,7 +609,8 @@ class Turn:
 
     def hear(self, seen, now):
         self.since = {h: self.since.get(h, now) for _, h, _ in seen.status}
-        seen.status = [one for one in seen.status if now - self.since[one[1]] < STALE]
+        # While one line makes way for the next both can be there, and only the newest is what Claude is at.
+        seen.status = [one for one in seen.status if now - self.since[one[1]] < STALE][-1:]
         if seen.lines is None:
             # A quick look, which only counts while nothing is going on.
             moved = self.place is not None and seen.place != self.place

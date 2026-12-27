@@ -27,6 +27,7 @@ export function readSettings() {
         outfit: kept.outfit ? everyoneFrom(kept.outfit) : NOBODY,
         favourites: favouritesFrom(kept.favourites),
         topics: flag('topics', true),
+        topicsOver: flag('topicsOver', false),
         minis: flag('minis', true),
         company: flag('company', false),
         size: SIZES.includes(kept.size) ? kept.size : 2,

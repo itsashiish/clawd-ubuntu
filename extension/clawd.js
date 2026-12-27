@@ -5106,7 +5106,7 @@ var Brain = class {
     } else if (news.trouble === "limit") this.act = "spent";
     else if (this.act === "spent") this.act = "idle";
     this.count(at, wishes);
-    const isPicked = !isSameEveryone(wishes.outfit, NOBODY);
+    const isPicked = wishes.topicsOver !== true && !isSameEveryone(wishes.outfit, NOBODY);
     const crew = !isPicked && wishes.topics && this.topic !== null && at < this.topicUntil ? CREWS[this.topic] : void 0;
     return {
       doing: {

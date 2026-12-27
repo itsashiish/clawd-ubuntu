@@ -86,7 +86,15 @@ With the sidebar open there are two message boxes. He stands on the one you type
 
 ![Clawd and his minis become cooks, astronauts and a film crew](docs/topics.gif)
 
-Ask about a biryani and the kitchen crew turns up. Ask about black holes and it's a space mission. He knows **18 subjects**, and only does it while he isn't wearing something you picked.
+Ask about a biryani and the kitchen crew turns up. Ask about black holes and it's a space mission. He knows **18 subjects**.
+
+Two switches behind the gear in his wardrobe decide how far it goes:
+
+| Dress for the subject | Even over what you picked | What he wears |
+| --- | --- | --- |
+| on | off | What you picked. Without a pick, he dresses for the subject. This is how he starts |
+| on | **on** | What you picked, until a subject comes up. 90 seconds after the answer he is back in your outfit |
+| off | | Only what you picked |
 
 ## He keeps his feet on the box
 
@@ -136,7 +144,7 @@ New lines, pictures, files, a wider window, Duet's sidebar: he rides the top edg
 - **Sets** are one team member's whole outfit, for whoever you pick at the top.
 - **Hats, clothes and accessories:** about 120 of them, for him or for any mini.
 - **Favourites:** put a look together, press the star, and it's one click away.
-- **The gear** has his size, dressing for the subject, and whether the minis help or keep him company.
+- **The gear** has his size, the two switches for dressing up, and whether the minis help or keep him company.
 
 It all stays on after a restart and after an update.
 
@@ -166,6 +174,7 @@ flowchart LR
 - **The app describes nothing until it's asked.** GNOME's accessibility setting has to be on before Claude starts. That is why the first install needs a restart.
 - **The message box doesn't say how big it is.** The app names the text field, not the rounded box around it. With more lines, pictures or the sidebar open, the right box is a different one each time, so he works out which.
 - **Old steps look like new ones.** Open a finished step and its rows appear just as fresh work does. The running clock on the line is what tells them apart.
+- **The newest line is the hardest one to get.** Ask for the last 120 lines of a long conversation and you are given the first 120, turned round. He went quiet in long chats until he counted from the other end himself.
 - **A browser tab can be called Claude too.** He goes by the program, never by the window's title.
 - **GNOME reads an extension's files only once.** Each version gets a folder of its own, which is how updates work without a restart.
 
@@ -235,7 +244,7 @@ The GIFs here are drawn by the same code that runs on your desktop, on a drawn m
 
 ## Thanks
 
-To **[samyin999](https://github.com/samyin999)** for [busy-clawd](https://github.com/samyin999/busy-clawd). He is a joy to have around, and there would be nothing here without it.
+To **[samyin999](https://github.com/samyin999)** for [busy-clawd](https://github.com/samyin999/busy-clawd). Every hop, hat and nap in here is their work, and Clawd is a joy to have around because of it.
 
 ## Licence
 

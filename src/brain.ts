@@ -25,7 +25,7 @@ export type News = {
   trouble: 'limit' | 'offline' | 'error' | 'stopped' | null
   topic: string | null
 }
-export type Wishes = { outfit: Everyone; topics: boolean; minis: boolean; company: boolean }
+export type Wishes = { outfit: Everyone; topics: boolean; topicsOver?: boolean; minis: boolean; company: boolean }
 type Mini = { id: number; step: number; since: number; until?: number }
 
 /** Milliseconds. A mini stays at least this long, so that a quick step is still seen, and they leave one after the other. */
@@ -89,7 +89,8 @@ export class Brain {
     else if (this.act === 'spent') this.act = 'idle'
     this.count(at, wishes)
 
-    const isPicked = !isSameEveryone(wishes.outfit, NOBODY)
+    // What was picked for him stays on, unless he may change out of it for a while.
+    const isPicked = wishes.topicsOver !== true && !isSameEveryone(wishes.outfit, NOBODY)
     const crew = !isPicked && wishes.topics && this.topic !== null && at < this.topicUntil ? CREWS[this.topic] : undefined
 
     return {

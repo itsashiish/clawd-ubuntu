@@ -13,7 +13,7 @@
     "tabs": "^(chat|cowork|code)$",
     "chat_tab": "^chat$",
     "box": "prompt|message|reply|write|ask|chat|claude",
-    "not_box": "^(search|find|filter|rename|edit)\\b",
+    "not_box": "^(search|find|filter|rename|edit|add|new task)\\b",
     "not_in_box": "scroll|jump|latest|bottom|newest|upgrade|dismiss|new messages?",
     "pad": [15, 21, 15, 12, 11, 18],
     "covers_him": ["menu", "list box", "dialog", "alert dialog"]
