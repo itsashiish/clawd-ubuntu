@@ -3,11 +3,11 @@
  * busy-clawd's register.tsx, which followed a Claude Code session, and keeps its habits where Chat has the same moment.
  */
 import type { Act, Cut, Doing, Everyone, OwnWork } from '../busy-clawd/types'
-import { CREWS } from '../busy-clawd/hooks/crews'
+import { CREWS } from './crews'
 import { COMPUTERS, isScreenAct, MOST_HELPERS } from '../busy-clawd/hooks/scenes'
 import { isSameEveryone, NOBODY } from '../busy-clawd/hooks/wardrobe'
 
-type Kind = 'tasks' | 'research' | 'read' | 'web' | 'code' | 'command' | 'reply' | 'think'
+type Kind = 'compact' | 'tasks' | 'research' | 'read' | 'web' | 'code' | 'command' | 'reply' | 'think' | 'wait'
 /** One line from the watcher: only kinds, numbers and yes or no. */
 export type News = {
   turn: boolean
@@ -23,6 +23,7 @@ export type News = {
   /** The answer is followed by its status line alone, as in Duet. */
   status?: boolean
   trouble: 'limit' | 'offline' | 'error' | 'stopped' | null
+  /** What it is about, by the name of a team, or `none` where a costume would be wrong. */
   topic: string | null
 }
 export type Wishes = { outfit: Everyone; topics: boolean; topicsOver?: boolean; minis: boolean; company: boolean }
@@ -39,7 +40,10 @@ const HICCUP = 1500
 const CUTS_IN = 2500
 /** How long an outfit for a topic is kept on after the answer. */
 const DRESSED_FOR = 90_000
-const isWork = (kind: Kind): boolean => kind !== 'think' && kind !== 'reply'
+/** Late in the evening, and after this long without an answer, he waits in his pyjamas. */
+const READY_FOR_BED = 120_000
+const PYJAMAS: Everyone = { ...NOBODY, him: { clothes: 'pyjamas' } }
+const isWork = (kind: Kind): boolean => kind !== 'think' && kind !== 'reply' && kind !== 'wait' && kind !== 'compact'
 
 export class Brain {
   private act: Act = 'idle'
@@ -50,6 +54,10 @@ export class Brain {
   private turn = 0
   private isInTurn = false
   private endedAt = Number.NEGATIVE_INFINITY
+  /** Whether the conversation was tidied up in this answer, for how he looks once it is done. */
+  private hasTidied = false
+  /** When he was first asked what to do. */
+  private since?: number
   private wasCutShort = false
   private offlineSince?: number
   private minis: Mini[] = []
@@ -69,7 +77,7 @@ export class Brain {
   }
 
   /** Works out what he does now. Called a few times a second, since some of it only takes time to pass. */
-  now(at: number, isOnline: boolean, wishes: Wishes): { doing: Doing; everyone: Everyone } {
+  now(at: number, isOnline: boolean, wishes: Wishes, isLate = false): { doing: Doing; everyone: Everyone; isAsking: boolean } {
     const { news } = this
     if (news.turn && (!this.isInTurn || news.n !== this.turn)) this.start(at)
     else if (!news.turn && this.isInTurn) this.end(at, isOnline)
@@ -91,6 +99,8 @@ export class Brain {
 
     // What was picked for him stays on, unless he may change out of it for a while.
     const isPicked = wishes.topicsOver !== true && !isSameEveryone(wishes.outfit, NOBODY)
+    const isSleepy = isLate && wishes.topics && !this.isInTurn && this.act === 'idle' && at - Math.max(this.endedAt, this.since ??= at) > READY_FOR_BED
+    const isBare = isSameEveryone(wishes.outfit, NOBODY)
     const crew = !isPicked && wishes.topics && this.topic !== null && at < this.topicUntil ? CREWS[this.topic] : undefined
 
     return {
@@ -101,8 +111,11 @@ export class Brain {
         helpers: this.minis.filter(({ until }) => until === undefined || at < until).map(({ id }) => id),
         born: this.born,
         ...(this.cut.length > 0 && { cut: this.cut }),
+        ...(this.hasTidied && { isCompacted: this.news.trouble === null }),
       },
-      everyone: crew === undefined ? wishes.outfit : { him: crew.him, minis: crew.minis },
+      everyone: crew === undefined ? (isSleepy && isBare ? PYJAMAS : wishes.outfit) : { him: crew.him, minis: crew.minis },
+      // Claude can't go on until you have answered, so he comes out to you.
+      isAsking: this.isInTurn && this.act === 'idle' && news.act === 'wait',
     }
   }
 
@@ -113,6 +126,8 @@ export class Brain {
   }
 
   private actFor({ act, steps, all }: News): Act {
+    if (act === 'wait') return 'idle'
+    if (act === 'compact') this.hasTidied = true
     // While a whole team is out, he watches how each of them is doing, unless he has begun to write.
     if (act === 'research' || act === 'tasks') return 'team'
     if (act === null || act === 'think') return steps.some(({ kind, on }) => kind === 'research' && on) ? 'team' : this.isAtDesk || all > 0 && steps.some(({ kind }) => isWork(kind)) ? 'think' : 'ponder'
@@ -130,6 +145,7 @@ export class Brain {
     this.turn = this.news.n
     this.next = this.shown = this.past = 0
     this.topic = null
+    this.hasTidied = false
     this.minis.forEach(mini => (mini.until ??= at))
   }
 

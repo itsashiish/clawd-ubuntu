@@ -8,6 +8,7 @@ export const SETTINGS_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'c
 const FILE = GLib.build_filenamev([SETTINGS_DIR, 'wardrobe.json']);
 // Apart from the wardrobe's file, so that neither writes over the other.
 const ARRIVAL = GLib.build_filenamev([GLib.get_user_cache_dir(), 'clawd-chat-arrival']);
+const HELLO = GLib.build_filenamev([GLib.get_user_cache_dir(), 'clawd-chat-hello']);
 export const SIZES = [1, 2, 3];
 
 const read = path => {
@@ -31,8 +32,13 @@ export function readSettings() {
         minis: flag('minis', true),
         company: flag('company', false),
         size: SIZES.includes(kept.size) ? kept.size : 2,
+        /** When he may show himself again, in milliseconds, after he was asked to stay away for a while. */
+        hiddenUntil: Number.isFinite(kept.hiddenUntil) ? kept.hiddenUntil : 0,
     };
 }
+/** Never longer than that, whatever the clock or the file says. */
+export const HOUR = 3600_000;
+export const isHidden = ({hiddenUntil}, at = Date.now()) => at < hiddenUntil && hiddenUntil - at <= HOUR;
 
 export function writeSettings(settings) {
     GLib.mkdir_with_parents(SETTINGS_DIR, 0o700);
@@ -46,5 +52,17 @@ export function writeArrival(which) {
         GLib.file_set_contents(ARRIVAL, String(which));
     } catch {
         // He may then turn up the same way twice.
+    }
+}
+
+/** Whether someone who has never been in the wardrobe is still to be told how to get there. Says yes only once. */
+export function isFirstHello() {
+    if (GLib.file_test(FILE, GLib.FileTest.EXISTS) || GLib.file_test(HELLO, GLib.FileTest.EXISTS))
+        return false;
+    try {
+        return GLib.file_set_contents(HELLO, '');
+    } catch {
+        // It could not be written down, and saying it each time would be worse than not at all.
+        return false;
     }
 }

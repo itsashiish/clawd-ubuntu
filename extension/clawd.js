@@ -5054,6 +5054,89 @@ var CREWS = {
   }
 };
 
+// crews.ts
+var MORE = {
+  // He is the umpire, in the white coat.
+  cricket: {
+    name: "Cricket match",
+    him: { hat: "straw", clothes: "lab", accessory: "moustache" },
+    minis: [
+      { hat: "hard", clothes: "football" },
+      { hat: "cap", clothes: "football" },
+      { hat: "cap", clothes: "football", accessory: "shades" },
+      { hat: "headband", clothes: "football" },
+      { hat: "straw", clothes: "football", accessory: "medal" }
+    ]
+  },
+  gym: {
+    name: "Gym",
+    him: { hat: "headband", clothes: "hero", accessory: "medal" },
+    minis: [
+      { hat: "headband", clothes: "karate" },
+      { hat: "headphones", clothes: "hoodie" },
+      { hat: "headband", clothes: "heart" },
+      { hat: "cap", clothes: "varsity" },
+      { hat: "headband", clothes: "football", accessory: "moustache" }
+    ]
+  },
+  music: {
+    name: "The band",
+    him: { hat: "beret", clothes: "tuxedo", accessory: "shades" },
+    minis: [
+      { hat: "headphones", clothes: "hoodie" },
+      { hat: "bowler", clothes: "waistcoat", accessory: "moustache" },
+      { hat: "cowboy", clothes: "heart" },
+      { hat: "headphones", clothes: "varsity", accessory: "shades" },
+      { hat: "bow", clothes: "hawaii", accessory: "hearts" }
+    ]
+  },
+  coding: {
+    name: "Programmers",
+    him: { hat: "headphones", clothes: "hoodie", accessory: "glasses" },
+    minis: [
+      { hat: "duck", clothes: "hoodie" },
+      { hat: "beanie", clothes: "heart", accessory: "glasses" },
+      { hat: "headphones", clothes: "pyjamas" },
+      { hat: "propeller", clothes: "hoodie" },
+      { hat: "cap", clothes: "waistcoat", accessory: "badge" }
+    ]
+  },
+  travel: {
+    name: "On holiday",
+    him: { hat: "straw", clothes: "hawaii", accessory: "shades" },
+    minis: [
+      { clothes: "ring", accessory: "snorkel" },
+      { hat: "umbrella", clothes: "hawaii" },
+      { hat: "cap", clothes: "raincoat", accessory: "badge" },
+      { hat: "straw", clothes: "melon" },
+      { hat: "headscarf", clothes: "hawaii", accessory: "shades" }
+    ]
+  },
+  exams: {
+    name: "Exam week",
+    him: { hat: "graduate", clothes: "gown", accessory: "glasses" },
+    minis: [
+      { hat: "books", clothes: "waistcoat", accessory: "glasses" },
+      { hat: "graduate", clothes: "gown" },
+      { hat: "bulb", clothes: "hoodie" },
+      { hat: "books", clothes: "pyjamas" },
+      { hat: "headband", clothes: "varsity", accessory: "pencil" }
+    ]
+  },
+  diwali: {
+    name: "Festival",
+    him: { hat: "flower", clothes: "robe", accessory: "medal" },
+    minis: [
+      { hat: "bulb", clothes: "waistcoat" },
+      { hat: "party", clothes: "gift" },
+      { hat: "flower", clothes: "robe" },
+      { hat: "bow", clothes: "gift" },
+      { hat: "party", clothes: "waistcoat", accessory: "cheeks" }
+    ]
+  }
+};
+var CREWS2 = { ...CREWS, ...MORE };
+
 // brain.ts
 var LEAST2 = 3800;
 var TASK_HELPERS = 3;
@@ -5061,7 +5144,9 @@ var APART3 = 450;
 var HICCUP = 1500;
 var CUTS_IN = 2500;
 var DRESSED_FOR = 9e4;
-var isWork = (kind) => kind !== "think" && kind !== "reply";
+var READY_FOR_BED = 12e4;
+var PYJAMAS = { ...NOBODY, him: { clothes: "pyjamas" } };
+var isWork = (kind) => kind !== "think" && kind !== "reply" && kind !== "wait" && kind !== "compact";
 var Brain = class {
   act = "idle";
   task = null;
@@ -5071,6 +5156,10 @@ var Brain = class {
   turn = 0;
   isInTurn = false;
   endedAt = Number.NEGATIVE_INFINITY;
+  /** Whether the conversation was tidied up in this answer, for how he looks once it is done. */
+  hasTidied = false;
+  /** When he was first asked what to do. */
+  since;
   wasCutShort = false;
   offlineSince;
   minis = [];
@@ -5088,7 +5177,7 @@ var Brain = class {
     this.news = news;
   }
   /** Works out what he does now. Called a few times a second, since some of it only takes time to pass. */
-  now(at, isOnline, wishes) {
+  now(at, isOnline, wishes, isLate = false) {
     const { news } = this;
     if (news.turn && (!this.isInTurn || news.n !== this.turn)) this.start(at);
     else if (!news.turn && this.isInTurn) this.end(at, isOnline);
@@ -5107,7 +5196,9 @@ var Brain = class {
     else if (this.act === "spent") this.act = "idle";
     this.count(at, wishes);
     const isPicked = wishes.topicsOver !== true && !isSameEveryone(wishes.outfit, NOBODY);
-    const crew = !isPicked && wishes.topics && this.topic !== null && at < this.topicUntil ? CREWS[this.topic] : void 0;
+    const isSleepy = isLate && wishes.topics && !this.isInTurn && this.act === "idle" && at - Math.max(this.endedAt, this.since ??= at) > READY_FOR_BED;
+    const isBare = isSameEveryone(wishes.outfit, NOBODY);
+    const crew = !isPicked && wishes.topics && this.topic !== null && at < this.topicUntil ? CREWS2[this.topic] : void 0;
     return {
       doing: {
         act: this.act,
@@ -5115,9 +5206,12 @@ var Brain = class {
         computer: this.computer,
         helpers: this.minis.filter(({ until }) => until === void 0 || at < until).map(({ id }) => id),
         born: this.born,
-        ...this.cut.length > 0 && { cut: this.cut }
+        ...this.cut.length > 0 && { cut: this.cut },
+        ...this.hasTidied && { isCompacted: this.news.trouble === null }
       },
-      everyone: crew === void 0 ? wishes.outfit : { him: crew.him, minis: crew.minis }
+      everyone: crew === void 0 ? isSleepy && isBare ? PYJAMAS : wishes.outfit : { him: crew.him, minis: crew.minis },
+      // Claude can't go on until you have answered, so he comes out to you.
+      isAsking: this.isInTurn && this.act === "idle" && news.act === "wait"
     };
   }
   /** Another conversation has come up in the window. */
@@ -5126,6 +5220,8 @@ var Brain = class {
     this.topicUntil = 0;
   }
   actFor({ act, steps, all: all2 }) {
+    if (act === "wait") return "idle";
+    if (act === "compact") this.hasTidied = true;
     if (act === "research" || act === "tasks") return "team";
     if (act === null || act === "think") return steps.some(({ kind, on }) => kind === "research" && on) ? "team" : this.isAtDesk || all2 > 0 && steps.some(({ kind }) => isWork(kind)) ? "think" : "ponder";
     return act;
@@ -5140,6 +5236,7 @@ var Brain = class {
     this.turn = this.news.n;
     this.next = this.shown = this.past = 0;
     this.topic = null;
+    this.hasTidied = false;
     this.minis.forEach((mini) => mini.until ??= at);
   }
   end(at, isOnline) {
@@ -5310,10 +5407,10 @@ var PARTS = [
   ["minis", "Just the minis"]
 ];
 var isDressed = ({ him: him3, minis }) => [him3, ...minis].some((one) => idOf(one) !== NOTHING2);
-var nameOf = (everyone) => Object.values(CREWS).find((crew) => idOfAll(crew) === idOfAll(everyone))?.name ?? (namesOf(everyone.him).slice(0, 2).join(", ") || "Just the minis");
+var nameOf = (everyone) => Object.values(CREWS2).find((crew) => idOfAll(crew) === idOfAll(everyone))?.name ?? (namesOf(everyone.him).slice(0, 2).join(", ") || "Just the minis");
 var setsFor = (who) => {
   const seen = /* @__PURE__ */ new Set();
-  return Object.entries(CREWS).flatMap(([id, { name, him: him3, minis }]) => {
+  return Object.entries(CREWS2).flatMap(([id, { name, him: him3, minis }]) => {
     const looks = (who === 0 ? [him3] : minis).filter((look) => !seen.has(idOf(look)) && seen.add(idOf(look)));
     return looks.map((look, i) => ({ key: `set-${id}-${i}`, name: looks.length > 1 ? `${name} ${i + 1}` : name, look }));
   });
@@ -5328,7 +5425,7 @@ var crewCard = (key, name, crew, now, part) => ({
 var CARD_SIZE = 3;
 var cardsOf = (now, favourites, { tab, who, part }) => {
   if (tab === "favourites") return favourites.map((one) => crewCard(`saved-${idOfAll(one)}`, nameOf(one), one, now, part));
-  if (tab === "crews") return Object.entries(CREWS).map(([id, crew]) => crewCard(`crew-${id}`, crew.name, crew, now, part));
+  if (tab === "crews") return Object.entries(CREWS2).map(([id, crew]) => crewCard(`crew-${id}`, crew.name, crew, now, part));
   const look = lookOf(now, who);
   if (tab === "sets")
     return setsFor(who).map(({ key, name, look: set }) => ({ key, name, isOn: idOf(set) === idOf(look), picture: () => alone(who, set, CARD_SIZE, ALL), wear: (before) => withLook(before, who, set) }));
@@ -5340,6 +5437,14 @@ var cardsOf = (now, favourites, { tab, who, part }) => {
     wear: (before) => withLook(before, who, withThis(lookOf(before, who), tab, id))
   }));
 };
+var surprise = () => {
+  const any = (slot, chance) => {
+    const ids = Object.keys(RACKS[slot]);
+    return Math.random() < chance ? { [slot]: ids[Math.floor(Math.random() * ids.length)] } : {};
+  };
+  const look = () => ({ ...any("hat", 0.9), ...any("clothes", 0.9), ...any("accessory", 0.45) });
+  return { him: look(), minis: [look(), look(), look(), look(), look()] };
+};
 
 // engine.ts
 var draw = (live, room, isStill) => {
@@ -5349,6 +5454,8 @@ var draw = (live, room, isStill) => {
   const between2 = isStill ? stillOf(live) : betweenOf(live);
   return frame(live.scene, isStill ? 18 : timeOf(live), live.computer, shown, { helpers, room }, dropOf(live), isStill ? void 0 : idleOf(live), !isStill && live.lids.shut > 0, between2);
 };
+var WAVES = 130;
+var LOOKS_UP2 = 24;
 var Clawd = class {
   constructor(doing, everyone, room, arrives) {
     this.room = room;
@@ -5360,9 +5467,23 @@ var Clawd = class {
   frames = 0;
   parts = [];
   drawn = "";
-  hear(doing, everyone) {
+  /** Whether Claude waits for you, and frames since he has been standing there for it. */
+  isAsking = false;
+  asked = 0;
+  hear(doing, everyone, isAsking2 = false) {
     this.live.wants = everyone;
+    if (isAsking2 !== this.isAsking) this.asked = 0;
+    this.isAsking = isAsking2;
     hear(this.live, doing);
+  }
+  /** Waves at you now and then, the way he does when he is clicked, and does nothing else meanwhile. */
+  ask() {
+    const { live } = this;
+    if (live.scene !== "idle" || live.swap !== void 0 || live.arriving !== void 0) return;
+    live.untilIdle = Math.max(live.untilIdle, 100);
+    if (this.asked++ % WAVES !== LOOKS_UP2) return;
+    const [x, y] = [this.room * HELPER_WIDTH + 30, 34];
+    this.press(x, y, "left", false, () => void 0);
   }
   redraw(isStill) {
     this.parts = draw(this.live, this.room, isStill);
@@ -5375,6 +5496,7 @@ var Clawd = class {
   step(isWatched, isStill) {
     const { live, room } = this;
     this.frames = (this.frames + 1) % FRAMES_PER_TICK;
+    if (this.isAsking && !isStill) this.ask();
     if (this.frames === 0) tick(live, isWatched && !isStill);
     deliver(live, room, isStill);
     move(live, room, isStill);
@@ -5387,6 +5509,11 @@ var Clawd = class {
     const event = { type: "down", button, x: 0, y: 0, fine: { x: x / PER_COLUMN, y: y / PER_ROW } };
     press(this.live, this.room, event, () => draw(this.live, this.room, isStill), open);
   }
+  /** Whether his computer is there, or comes up once he has ducked. */
+  get isAtDesk() {
+    const { live } = this;
+    return seatOf(live.scene, 0) !== -1 || live.swap !== void 0 && seatOf(live.wanted, 0) !== -1;
+  }
   get scene() {
     return this.live.scene;
   }
@@ -5394,7 +5521,7 @@ var Clawd = class {
 export {
   ARRIVALS,
   Brain,
-  CREWS,
+  CREWS2 as CREWS,
   Clawd,
   FRAME_MS,
   HEIGHT,
@@ -5418,6 +5545,7 @@ export {
   namesOf,
   nextArrival,
   photoOf,
+  surprise,
   titleOf,
   withLook
 };

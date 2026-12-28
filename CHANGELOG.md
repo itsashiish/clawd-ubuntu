@@ -1,5 +1,41 @@
 # How he grew
 
+## 0.4 Claude Helps Clawd
+
+**Where he stands**
+
+- He no longer floats when an answer's buttons sit right above the message box
+- With a queued message he stands on that bar, right on its edge
+- He stays when a message has a lot of lines. Before, he vanished
+- The same distance from the box's right end at Small, Normal and Large. At Large he steps aside for his computer and comes back
+
+**What he wears**
+
+- 26 subjects instead of 18, and more than 1,700 words and phrases instead of 163. "Disk space" no longer makes him an astronaut
+- When Claude's line gives no subject away, he goes by the chat's title
+- Seven new teams, made from samyin999's pieces: cricket, gym, music, programmers, holiday, exams and festivals
+- Pyjamas late at night, if nothing else is picked
+
+**What he does**
+
+- When Claude needs your answer, he puts his computer away and waves at you
+- He knows more of Duet's short lines, like "Almost done", and tidies up while a long chat is being shortened
+- In a long chat he costs far less, and after a quiet minute he looks even less often
+- On Power Saver he skips his idles
+- Says hello the first time, and says so if he can't start
+
+**His windows**
+
+- Settings on a page of their own, where you see his size as you change it
+- Search, undo, "Surprise me" and "Hide him for an hour"
+- Works with the keyboard and with a screen reader, in narrow windows and with large text
+- The Clawd app gives the right advice when he's switched off, and comes with a terminal install too
+
+**Under the hood**
+
+- GNOME 51
+- He comes back after a hiccup however often it happens, and only one old version is kept after an update
+
 ## 0.3 Dresses Up
 
 - A switch to let him dress for the subject even over an outfit you picked

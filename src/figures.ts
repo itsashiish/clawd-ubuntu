@@ -3,7 +3,7 @@
  * pane of the app; here each picture is a list of rectangles, for a window of its own to paint.
  */
 import type { Everyone, Look } from '../busy-clawd/types'
-import { CREWS } from '../busy-clawd/hooks/crews'
+import { CREWS } from './crews'
 import { BLUE, body, CLAY, eyes, GOLD, GREEN, INK, LEFT, legs, paint, pick, r, RED, stub } from '../busy-clawd/hooks/pixels'
 import type { Part } from '../busy-clawd/hooks/pixels'
 import { ownHat, worn } from '../busy-clawd/hooks/minis'
@@ -170,4 +170,15 @@ export const cardsOf = (now: Everyone, favourites: readonly Everyone[], { tab, w
     picture: () => alone(who, { [tab]: id }, CARD_SIZE, tab === 'hat' ? HEAD : REST),
     wear: before => withLook(before, who, withThis(lookOf(before, who), tab, id)),
   }))
+}
+
+/** Something at random for all six: mostly a hat and clothes, and now and then something more. */
+export const surprise = (): Everyone => {
+  const any = (slot: Slot, chance: number): Look => {
+    const ids = Object.keys(RACKS[slot])
+    return Math.random() < chance ? { [slot]: ids[Math.floor(Math.random() * ids.length)] } : {}
+  }
+  const look = (): Look => ({ ...any('hat', 0.9), ...any('clothes', 0.9), ...any('accessory', 0.45) })
+
+  return { him: look(), minis: [look(), look(), look(), look(), look()] }
 }

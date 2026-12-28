@@ -12,14 +12,23 @@ import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
+import {PACKAGE_VERSION} from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Brain, Clawd, FRAME_MS, HEIGHT, HELPER_WIDTH, MOST_HELPERS, WIDTH, nextArrival} from './clawd.js';
-import {readArrival, readSettings, SETTINGS_DIR, writeArrival} from './settings.js';
+import {isFirstHello, isHidden, readArrival, readSettings, SETTINGS_DIR, writeArrival} from './settings.js';
 
-/** His own pixels between him and the right end of the message box, and what is kept free at its left end. */
-const INSET = 8;
+/**
+ * In his own pixels at Normal size: from the right side of his body to the right end of the message box, whatever size he
+ * is, and what he keeps free there at least. Then what is right of his body in his drawing, for his computer.
+ */
+const RIGHT = 52;
+const EDGE = 4;
+const DESK = 44;
+/** What is kept free at the left end of the message box, in his own pixels. */
 const FREE = 10;
+/** Milliseconds he takes to step aside for his computer, which only a large one has to. */
+const ASIDE = 420;
 /** Looks at Claude's window, in milliseconds apart. */
 const PACE = {busy: 350, busyBehind: 600, watched: 500, behind: 1500, away: 5000};
 /** Between two looks the message box itself is followed this closely while he is in the window that is used, since it grows as one types. */
@@ -27,6 +36,8 @@ const FOLLOWS = 70;
 /** After this long out of the picture he turns up anew, and never twice within this. */
 const LONG_AWAY = 60_000;
 const ARRIVES_AGAIN = 6000;
+/** After this long without trouble, what went wrong before is forgotten. */
+const GOOD = 600_000;
 /** Thinks things over every so many frames. */
 const THINKS = 5;
 const WARDROBE = 'io.github.itsashiish.Clawd';
@@ -87,6 +98,7 @@ class Companion {
         this._brain = new Brain();
         this._news = null;
         this._crashes = 0;
+        this._startedAt = 0;
         this._goneAt = -Infinity;
         this._arrivedAt = -Infinity;
         this._timers = new Set();
@@ -154,9 +166,13 @@ class Companion {
                 Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
         } catch (e) {
             console.warn(`Clawd: his watcher didn't start: ${e.message}`);
+            this._hiccup();
             return;
         }
+        this._startedAt = now();
         this._pace = this._fine = 0;
+        this._topics = undefined;
+        this.retopic();
         this._say(`pid ${this.pid}`);
         this._setPace();
         this._lines = new Gio.DataInputStream({base_stream: this._process.get_stdout_pipe()});
@@ -176,9 +192,7 @@ class Companion {
                 return;
             if (line === null) {
                 this._hear({box: null});
-                // It ended by itself. A few times that is put right by starting it again.
-                if (++this._crashes <= 5)
-                    this._after(3000 * this._crashes, () => this._watch());
+                this._hiccup();
                 return;
             }
             try {
@@ -188,6 +202,23 @@ class Companion {
             }
             this._listen(lines, cancel);
         });
+    }
+
+    /** The watcher ended by itself. That is put right by starting it again: soon at first, and when that keeps failing, now and then. */
+    _hiccup() {
+        if (now() - this._startedAt > GOOD)
+            this._crashes = 0;
+        this._crashes++;
+        this._after(this._crashes <= 5 ? 3000 * this._crashes : GOOD, () => this._watch());
+    }
+
+    /** The chat's title and lines are only looked at for a subject while he may dress for one. */
+    retopic() {
+        const {topics} = this._extension.settings;
+        if (topics !== this._topics) {
+            this._topics = topics;
+            this._say(`topics ${topics ? 1 : 0}`);
+        }
     }
 
     _say(line) {
@@ -254,7 +285,10 @@ class Companion {
         }
         if (news.moved)
             this._movedAt = now();
-        this._show(news.covered);
+        if (isHidden(this._extension.settings))
+            this._sendAway();
+        else
+            this._show(news.covered);
     }
 
     /** Works out where in which window the message box is. */
@@ -272,6 +306,18 @@ class Companion {
         }
         this._box = {x: x + match.dx, y: y + match.dy, w, h, wide: match.window.get_buffer_rect().width, high: match.window.get_buffer_rect().height};
         return match.window;
+    }
+
+    /** He was asked to stay away for a while. He is back by himself, and at once if that is taken back. */
+    _sendAway() {
+        this._hide();
+        this._stop();
+        if (this._backSoon)
+            return;
+        this._backSoon = this._after(Math.max(500, this._extension.settings.hiddenUntil - Date.now() + 200), () => {
+            this._backSoon = 0;
+            this._say('again');
+        });
     }
 
     // ---- Where he stands ----
@@ -301,21 +347,25 @@ class Companion {
         this._run();
     }
 
-    _place(isSmooth) {
+    _place(isSmooth, duration = 100) {
         const {x, y} = this._box;
         // Never past the edge of the window, also when the message box is.
         const [buffer, frame] = [this._window.get_buffer_rect(), this._window.get_frame_rect()];
         const w = Math.min(this._box.w, frame.x - buffer.x + frame.width - x);
         const scale = this._window.get_monitor() >= 0 ? global.display.get_monitor_scale(this._window.get_monitor()) : 1;
         // Always a whole number of the screen's own pixels, so that each of his is as large as the next.
-        const unit = Math.max(1, Math.round(this._extension.settings.size * scale)) / scale;
-        const room = Math.max(0, Math.min(MOST_HELPERS, Math.floor((w / unit - WIDTH - INSET - FREE) / HELPER_WIDTH)));
+        const unitOf = size => Math.max(1, Math.round(size * scale)) / scale;
+        const [unit, normal] = [unitOf(this._extension.settings.size), unitOf(2)];
+        // His body ends in the same place at every size. Where his computer would then stick out, he steps aside for it.
+        const [stands, sits] = [RIGHT * normal - DESK * unit, Math.max(RIGHT * normal - DESK * unit, EDGE * normal)];
+        this._isAside = this._clawd?.isAtDesk === true;
+        const room = Math.max(0, Math.min(MOST_HELPERS, Math.floor(((w - sits) / unit - WIDTH - FREE) / HELPER_WIDTH)));
         const [wide, high] = [(WIDTH + room * HELPER_WIDTH) * unit, HEIGHT * unit];
         const snap = n => Math.round(n * scale) / scale;
         this._fits = w >= WIDTH * unit && y >= high * 0.6;
         this._stage.unit = unit;
         this._stage.set_size(Math.ceil(wide), Math.ceil(high));
-        const to = {x: snap(x + w - INSET * unit - wide), y: snap(y - high)};
+        const to = {x: snap(x + w - (this._isAside ? sits : stands) - wide), y: snap(y - high)};
         if (this._clawd && this._clawd.room !== room) {
             this._clawd.room = room;
             this._clawd.redraw(false);
@@ -329,7 +379,7 @@ class Companion {
         this._stage.remove_transition('x');
         this._stage.remove_transition('y');
         if (isSmooth && this._isLively())
-            this._stage.ease({...to, duration: 100, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+            this._stage.ease({...to, duration, mode: duration > 100 ? Clutter.AnimationMode.EASE_IN_OUT_QUAD : Clutter.AnimationMode.EASE_OUT_QUAD});
         else
             this._stage.set_position(to.x, to.y);
         this._stage.queue_repaint();
@@ -385,7 +435,8 @@ class Companion {
 
     _think() {
         const {settings, isOnline} = this._extension;
-        return this._brain.now(now(), isOnline, settings);
+        const hour = GLib.DateTime.new_now_local().get_hour();
+        return this._brain.now(now(), isOnline, settings, hour >= 23 || hour < 5);
     }
 
     _arrive() {
@@ -398,10 +449,12 @@ class Companion {
         this._told = '';
         this._place(false);
         this._stage.paintParts(this._clawd.parts);
+        if (isFirstHello())
+            Main.notify('Clawd is here', 'Click him and he waves. Right-click him for his wardrobe and his settings.');
     }
 
     _run() {
-        if (!this._stage?.mapped)
+        if (!this._stage?.mapped || isHidden(this._extension.settings))
             return this._stop();
         if (!this._frameId)
             this._frameId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, () => this._frame());
@@ -420,11 +473,11 @@ class Companion {
         }
         this._count = ((this._count ?? 0) + 1) % THINKS;
         if (this._count === 0) {
-            const {doing, everyone} = this._think();
-            const told = JSON.stringify([doing, everyone]);
+            const {doing, everyone, isAsking} = this._think();
+            const told = JSON.stringify([doing, everyone, isAsking]);
             if (told !== this._told) {
                 this._told = told;
-                this._clawd.hear(doing, everyone);
+                this._clawd.hear(doing, everyone, isAsking);
             }
             // Another chat has opened, and Claude isn't answering in it: he turns up there anew.
             if (this._movedAt && now() - this._movedAt > 700) {
@@ -436,9 +489,12 @@ class Companion {
         }
         if (this._opacity === 0 && this._stage.opacity === 0)
             return GLib.SOURCE_CONTINUE;
-        const isWatched = global.display.focus_window === this._window;
+        // To save the battery he does nothing just to pass the time.
+        const isWatched = global.display.focus_window === this._window && !this._extension.power?.power_saver_enabled;
         if (this._clawd.step(isWatched, !this._isLively()))
             this._stage.paintParts(this._clawd.parts);
+        if (this._clawd.isAtDesk !== this._isAside)
+            this._place(true, ASIDE);
         return GLib.SOURCE_CONTINUE;
     }
 
@@ -454,6 +510,15 @@ class Companion {
 
     /** Something was picked in the wardrobe. */
     resettle() {
+        this.retopic();
+        if (isHidden(this._extension.settings))
+            return this._sendAway();
+        if (this._backSoon) {
+            this._timers.delete(this._backSoon);
+            GLib.source_remove(this._backSoon);
+            this._backSoon = 0;
+            this._say('again');
+        }
         if (this._stage && this._box)
             this._place(false);
     }
@@ -494,6 +559,7 @@ export default class ClawdChat {
     enable() {
         this._companions = new Map();
         this._waiting = new Map();
+        this._describeApps();
         const {class: name, program} = this._rules().window;
         this._isClaude = new RegExp(name, 'i');
         this._isClaudeProgram = new RegExp(program, 'i');
@@ -501,6 +567,7 @@ export default class ClawdChat {
         this.settings = readSettings();
         this._network = Gio.NetworkMonitor.get_default();
         this.isOnline = this._network.network_available;
+        this.power = Gio.PowerProfileMonitor.dup_default();
         this._networkId = this._network.connect('network-changed', (_, isOnline) => (this.isOnline = isOnline));
 
         const dir = Gio.File.new_for_path(SETTINGS_DIR);
@@ -520,6 +587,23 @@ export default class ClawdChat {
             'window-created', (_, window) => this._meet(window),
             'notify::focus-window', () => this._companions.forEach(one => one.refocus()), this);
         global.get_window_actors().forEach(actor => this._meet(actor.meta_window));
+    }
+
+    /**
+     * Apps only describe their windows while this is on, and Claude looks once, when it starts. Up to GNOME 50 the switch in
+     * the settings that install.sh turns on is enough. In GNOME 51 it no longer reaches the service that apps ask.
+     */
+    _describeApps() {
+        if (parseInt(PACKAGE_VERSION) < 51 || !new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}).get_boolean('toolkit-accessibility'))
+            return;
+        const on = new GLib.Variant('(ssv)', ['org.a11y.Status', 'IsEnabled', new GLib.Variant('b', true)]);
+        Gio.DBus.session.call('org.a11y.Bus', '/org/a11y/bus', 'org.freedesktop.DBus.Properties', 'Set', on, null, Gio.DBusCallFlags.NONE, -1, null, (bus, result) => {
+            try {
+                bus.call_finish(result);
+            } catch (e) {
+                console.warn(`Clawd: ${e.message}`);
+            }
+        });
     }
 
     _rules() {
@@ -623,6 +707,6 @@ export default class ClawdChat {
         this._monitor.cancel();
         this._monitor = null;
         this._network.disconnect(this._networkId);
-        this._network = this._besides = null;
+        this._network = this.power = this._besides = null;
     }
 }

@@ -10,7 +10,7 @@ A small Clawd who stands on the message box of the Claude desktop app on Ubuntu,
 
 ## Install
 
-You need **Ubuntu 26.04** with GNOME 50, and the Claude desktop app.
+You need **Ubuntu 26.04** (GNOME 50) or **26.10** (GNOME 51), and the Claude desktop app in English.
 
 ### The easy way
 
@@ -70,6 +70,10 @@ Then **restart the laptop once**, because logging out isn't enough. No sudo and 
 <td align="center"><img src="docs/offline.gif" alt="A signal on the screen never gets through"><br><b>No connection</b><br>He keeps trying</td>
 <td align="center"><img src="docs/limit.gif" alt="Clawd in a nightcap sips cocoa"><br><b>Out of messages</b><br>Nightcap and cocoa</td>
 </tr>
+<tr>
+<td align="center"><img src="docs/waiting.gif" alt="Clawd puts his laptop away, turns to you and waves"><br><b>Claude needs your answer</b><br>He puts the computer away and waves at you</td>
+<td colspan="2"></td>
+</tr>
 </table>
 
 Each answer gets one of five computers at random, and he keeps it until the work is over.
@@ -114,11 +118,15 @@ With the sidebar open there are two message boxes. He stands on the one you type
 
 ## He dresses for the subject
 
-![Clawd and his minis become cooks, astronauts and a film crew](docs/topics.gif)
+![Clawd and his minis become a cricket match, programmers and cooks](docs/topics.gif)
 
-Ask about a biryani and the kitchen crew turns up. Ask about black holes and it's a space mission. He knows **18 subjects**.
+Ask for the cricket score and the match is on, with him as the umpire. Ask about a biryani and the kitchen crew turns up. He knows **26 subjects** by more than 1,700 words, and goes by the line Claude is on. When that line gives nothing away, he goes by the chat's title.
 
-Two switches behind the gear in his wardrobe decide how far it goes:
+These teams are new, put together from samyin999's own hats and clothes:
+
+![The seven new teams: cricket match, gym, the band, programmers, on holiday, exam week and festival](docs/teams.png)
+
+Two switches in his settings decide how far it goes:
 
 | Dress for the subject | Even over what you picked | What he wears |
 | --- | --- | --- |
@@ -130,14 +138,14 @@ Two switches behind the gear in his wardrobe decide how far it goes:
 
 ![The message box grows with lines and a picture, and Clawd rides up and down on its edge](docs/height.gif)
 
-New lines, pictures, files, a wider window, Duet's sidebar: he rides the top edge up and down with it.
+New lines, pictures, files, a queued message, forty empty lines, a wider window, Duet's sidebar: he rides the top edge up and down with it. Small, Normal or Large, he keeps the same distance from the box's right end.
 
 ## The rest of the time
 
 <table>
 <tr>
 <td align="center" width="33%"><img src="docs/idle.gif" alt="A butterfly visits Clawd"><br><b>Waiting for you</b><br>One of 24 small idles</td>
-<td align="center" width="33%"><img src="docs/asleep.gif" alt="Clawd sleeps standing up"><br><b>Five quiet minutes</b><br>He falls asleep</td>
+<td align="center" width="33%"><img src="docs/asleep.gif" alt="Clawd sleeps standing up"><br><b>Five quiet minutes</b><br>He falls asleep. Late at night he puts on pyjamas first</td>
 <td align="center" width="33%"><img src="docs/click.gif" alt="Clawd is clicked, smiles and waves"><br><b>You click him</b><br>A smile and a wave. The minis do it too</td>
 </tr>
 </table>
@@ -168,13 +176,17 @@ New lines, pictures, files, a wider window, Duet's sidebar: he rides the top edg
 
 **Right-click him** and his wardrobe opens in a window of its own.
 
-<p align="center"><img src="docs/wardrobe.png" width="460" alt="The wardrobe window: Clawd and his minis as pirates, a row of tabs, and hats to pick from"></p>
+<p align="center"><img src="docs/wardrobe.png" width="460" alt="The wardrobe window: Clawd and his minis as pirates, a row of tabs, and teams to pick from"></p>
 
-- **Teams** dress all six of them at once. There are 19.
+- **Teams** dress all six of them at once. There are 26.
 - **Sets** are one team member's whole outfit, for whoever you pick at the top.
 - **Hats, clothes and accessories:** about 120 of them, for him or for any mini.
 - **Favourites:** put a look together, press the star, and it's one click away.
-- **The gear** has his size, the two switches for dressing up, and whether the minis help or keep him company.
+- **Surprise me** dresses all six in things that go together.
+- **Search:** just start typing, or press Ctrl+F. **Undo** brings back what you took off.
+- **Settings** have his size, the two switches for dressing up, whether the minis help or keep him company, and a button that hides him for an hour.
+
+<p align="center"><img src="docs/settings.png" width="460" alt="The settings: his size on a small message box, his clothes, the minis and a break"></p>
 
 It all stays on after a restart and after an update.
 
@@ -190,7 +202,7 @@ flowchart LR
     D --> E["GNOME extension<br>paints him on<br>Claude's window"]
 ```
 
-**1. Seeing.** Linux apps describe their windows for screen readers. `watch.py` reads that a few times a second: where the message box is, whether Claude is answering, and which short line it shows. All the wording he goes by is in one file, `rules.json`.
+**1. Seeing.** Linux apps describe their windows for screen readers. `watch.py` reads that up to a few times a second: where the message box is, whether Claude is answering, and which short line it shows. All the wording he goes by is in one file, `rules.json`.
 
 **2. Deciding.** `brain.ts` takes the place of the part that followed a Claude Code session. It turns "reading a file, running 2 commands" into a scene and three minis.
 
@@ -205,22 +217,36 @@ flowchart LR
 - **The message box doesn't say how big it is.** The app names the text field, not the rounded box around it. With more lines, pictures or the sidebar open, the right box is a different one each time, so he works out which.
 - **Old steps look like new ones.** Open a finished step and its rows appear just as fresh work does. The running clock on the line is what tells them apart.
 - **The newest line is the hardest one to get.** Ask for the last 120 lines of a long conversation and you are given the first 120, turned round. He went quiet in long chats until he counted from the other end himself.
+- **A long chat is slow to read.** Asking the app for everything on screen took a quarter of a processor core with 1,500 messages open. He now remembers where the busy places are and asks only there.
 - **A browser tab can be called Claude too.** He goes by the program, never by the window's title.
 - **GNOME reads an extension's files only once.** Each version gets a folder of its own, which is how updates work without a restart.
 
 </details>
 
+## What he costs
+
+Seeing what Claude does is nearly all of it. This is what that adds, for the Claude app and himself together, as a share of **one** processor core. It was measured on a stand-in for the app, so yours will differ.
+
+| A chat with 1,500 messages | Before (0.3) | Now (0.4) |
+| --- | --- | --- |
+| Claude is writing | 23% | 13% |
+| Nothing happens | 22% | 9% |
+| Nothing has happened for a minute | 22% | 2% |
+| Claude is behind another window or minimised | 21% | 2% |
+
+In a chat with 20 messages it's as low as it was: about 10% while Claude writes, 3% while nothing happens, and now 1% after a quiet minute.
+
 ## Privacy
 
-He sees **what kind** of thing Claude is doing. To find that out, `watch.py` reads the Claude window as a screen reader does, compares what it sees with `rules.json` in memory, and lets it go. It passes on places, kinds and numbers, never words. Nothing you or Claude write is saved, and he uses no network.
+He sees **what kind** of thing Claude is doing. To find that out, `watch.py` reads the Claude window as a screen reader does, compares what it sees with `rules.json` in memory, and lets it go. To dress for the subject he also compares the line Claude is on and the chat's title with his word list, and keeps only the name of the subject, like *kitchen*. Switch **Dress for the subject** off and he never looks at the title. `watch.py` passes on places, kinds and numbers, never words. Nothing you or Claude write is saved, and he uses no network.
 
 <details>
 <summary><b>Exactly what he changes and keeps</b></summary>
 
-- `install.sh` adds one extension for your user, `clawd-chat@itsashiish`, and turns on one GNOME setting, `toolkit-accessibility`. `uninstall.sh` puts both back.
+- `install.sh` adds one extension for your user, `clawd-chat@itsashiish`, and turns on one GNOME setting, `toolkit-accessibility`. `uninstall.sh` puts both back. From a terminal it also adds the Clawd app to your apps, if the .deb hasn't.
 - The .deb puts its files in `/usr/share/clawd-ubuntu` and adds the Clawd app. It changes nothing else until you click **Put Clawd on**, which runs `install.sh`.
 - `~/.config/clawd-chat/` keeps your outfits, favourites and switches, how the setting was before, and the previous version of him after an update.
-- `~/.cache/clawd-chat-arrival` keeps the number of the way he last turned up.
+- `~/.cache/clawd-chat-arrival` keeps the number of the way he last turned up, and `~/.cache/clawd-chat-hello` that he has said hello once.
 - `uninstall.sh` leaves your outfits. `uninstall.sh --all` takes them too.
 
 </details>
@@ -228,10 +254,11 @@ He sees **what kind** of thing Claude is doing. To find that out, `watch.py` rea
 ## Good to know
 
 - **Chat and Duet only.** In the Code tab, use [the original](https://github.com/samyin999/busy-clawd).
+- **English only.** He knows Claude's lines and your subjects by their English words. In another language he still stands there and types along, but he won't know a search from a file.
 - **He hides** when a menu opens where he stands.
-- **Narrow windows** show fewer minis, and with animations off in GNOME he keeps still.
+- **Narrow windows** show fewer minis, with animations off in GNOME he keeps still, and on Power Saver he skips his idles.
 - **An update to the Claude app** can change its wording or layout. If he stops noticing something, `rules.json` is the place to look.
-- Made on Ubuntu 26.04 with GNOME 50 on Wayland. On another version `install.sh` stops and changes nothing.
+- Made on Ubuntu 26.04 with GNOME 50 on Wayland, and tried on a test desktop with GNOME 51. On another version `install.sh` stops and changes nothing.
 
 <details>
 <summary><b>Something is off?</b></summary>
@@ -257,15 +284,16 @@ bash install.sh        # puts your copy on the message box
 | File | What's in it |
 |---|---|
 | `extension/watch.py` | finds the message box and what kind of thing Claude is doing |
-| `extension/rules.json` | every word he goes by, and the 18 subjects |
+| `extension/rules.json` | every word he goes by, and the 26 subjects |
 | `extension/main.js` | paints him on Claude's window and hears clicks |
 | `extension/extension.js` | loads the newest version of him |
-| `extension/wardrobe.js` | the wardrobe's window |
+| `extension/wardrobe.js` | the wardrobe and the settings, in one window |
 | `extension/settings.js` | keeps outfits, favourites and switches |
 | `extension/check.py` | writes the check file |
 | `extension/clawd.js` | built from `src/` and `busy-clawd/`, not edited by hand |
 | `package/` | the Clawd app, and `build-deb.sh`, which makes the .deb |
 | `src/brain.ts` | what he makes of what Claude does |
+| `src/crews.ts` | the seven new teams, made from the original's pieces |
 | `src/engine.ts` | runs the original drawing and movement |
 | `src/figures.ts` | the wardrobe's pictures, taken over from the original |
 | `busy-clawd/` | samyin999's own files, unchanged |

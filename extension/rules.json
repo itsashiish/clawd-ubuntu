@@ -8,14 +8,16 @@
   },
 
   "place": {
-    "_about": "Only the Chat section. An address or a chosen tab that matches 'not_chat' hides him. 'box' is the message box; 'pad' is used only when the app doesn't say how large the box is: left of its buttons, above the first line, right, below, around what it holds, and above a file.",
+    "_about": "Only the Chat section. An address or a chosen tab that matches 'not_chat' hides him. 'box' is the message box; 'pad' is used only when the app doesn't say how large the box is: left of its buttons, above the first line, right, below, around what it holds, above a file, and above the buttons of the bar that says a message is queued, which 'queued' tells.",
     "not_chat_address": "/(code|claude-code[^/]*|cowork|epitaxy|local_sessions|tasks?|agents?|settings|login|artifacts?)(/|$|\\?)",
     "tabs": "^(chat|cowork|code)$",
     "chat_tab": "^chat$",
     "box": "prompt|message|reply|write|ask|chat|claude",
     "not_box": "^(search|find|filter|rename|edit|add|new task)\\b",
-    "not_in_box": "scroll|jump|latest|bottom|newest|upgrade|dismiss|new messages?",
-    "pad": [15, 21, 15, 12, 11, 18],
+    "not_in_box": "scroll|jump|latest|bottom|newest|upgrade|dismiss|new messages?|queued|send now|^(copy|read aloud|good response|bad response|retry|regenerate|like|dislike|share|thumbs|edit( message)?$)",
+    "pad": [15, 21, 15, 12, 11, 18, 6],
+    "queued": "^(\\d+ )?(messages? )?(are |is )?(queued|waiting to (be )?send?t?)( messages?)?\\b",
+    "takes_out": "^(remove|delete|discard|detach)\\b",
     "covers_him": ["menu", "list box", "dialog", "alert dialog"]
   },
 
@@ -37,11 +39,24 @@
   },
 
   "status": {
-    "_about": "For the Duet section, which shows a short line such as: Thinking it through. It counts as an answer going on for as long as it is there. 'tasks' brings three minis. What isn't listed here goes by 'steps' below, and any other word that ends in ing is thinking. 'address' is where whole buttons may be such a line too.",
+    "_about": "'short' has lines that don't look like the others; those under 'announced' only count where the app announces them, since a message can say just that. For the Duet section, which shows a short line such as: Thinking it through. It counts as an answer going on for as long as it is there. 'tasks' brings three minis. What isn't listed here goes by 'steps' below, and any other word that ends in ing is thinking. 'address' is where whole buttons may be such a line too.",
     "box": "^(message #|reply to task)",
     "address": "/(messages|duet|hearth|aibo)(/|$|\\?|#)",
     "words": 7,
+    "short": {
+      "always": [
+        ["reply", "^(almost|nearly) (done|there|finished|ready)$"],
+        ["command", "^still (working|going|at it|on it|running)( on .+)?$"],
+        ["think", "^(still thinking|reasoning|thinking)$"],
+        ["reply", "^typing$"]
+      ],
+      "announced": [
+        ["think", "^(on it|loading|one (moment|second|sec)|just a (moment|second|sec|minute)|hang on)$"]
+      ]
+    },
     "kinds": [
+      ["compact", "^(compacting|tidying( up)?|condensing|summari[sz]ing) (our|your|the|this|earlier|older) (conversation|chat|messages|discussion)"],
+      ["wait", "^(waiting (for|on) (you|your)\\b|(needs?|asking for|awaiting) your\\b|asking you\\b|needs you\\b)"],
       ["think", "^(thinking|working (it|this|that|things) out|mulling|figuring|considering|planning|getting (ready|started|going|set)|starting|warming up|waiting|catching up|taking (a look|stock)|deciding|weighing|sorting (it|this|things) out|pondering)\\b"],
       ["tasks", "^(working on (your |the |\\d+ |some |a few |several )?(tasks|things|projects)|handling (your|the|\\d+) (tasks|things)|juggling|running (your|\\d+) tasks|checking (in )?on (your|the) tasks)\\b"],
       ["read", "^(read(ing)?\\b|remembering|recalling|checking|looking (at|through|over|into|in)|going (through|over)|opening|reviewing|search(ing)? (your|my|through|past|memory|mail|e-?mail|slack|drive|files?|notes))"],
@@ -52,7 +67,21 @@
     ]
   },
 
+  "asks": {
+    "_about": "Claude waits for a yes or no while buttons of both kinds are at the end of the conversation.",
+    "yes": "^(allow|always allow|approve|accept|confirm)( (once|always|for this (chat|conversation|task|session)|all|access|and .+))?$",
+    "no": "^(deny|don.?t allow|decline|reject|not now|refuse)( (once|always|all|access))?$"
+  },
+
+  "title": {
+    "_about": "What is no part of a chat's title, and titles that say nothing.",
+    "drop": "\\s*[-|\u2013\u2014\u00b7]\\s*(claude( duet)?|anthropic)\\s*$",
+    "none": "^(claude( duet)?|new (chat|conversation|task)|untitled|chats?|home|duet|main|tasks?|loading.*|about:blank)$"
+  },
+
   "steps": [
+    ["compact", "^(compact(ing|ed)|tidy(ing)?( up)?|condens(ing|ed)|summari[sz]ing) (our|your|the|this|earlier|older) (conversation|chat|messages|discussion)"],
+    ["wait", "^(waiting (for|on) (you|your)\\b|(needs?|awaiting|asking for) your (ok|okay|approval|permission|answer|input|go-ahead)|asking (you|for (your )?permission)\\b)"],
     ["research", "^(research(ing|ed)?\\b|(starting|started|launching|launched|planning|planned|conducting|conducted) (the |your |a )?(deep )?research|gather(ing|ed) sources|investigat(ing|ed)|\\d+ sources)"],
     ["read", "^(search(ing|ed) (your|my|through|in|past|previous|project|the project|the file|files?|docs?|documents?|drive|google drive|gmail|e-?mails?|calendar|slack|notion|memory|knowledge|tools|available|conversations?|chats?)|(read|view|review|scan|open|load|extract|list|check|inspect|retriev|recall|remember|analy[sz]|summari[sz]|skimm?|pars|import|examin)(ing|ed|e|es)?\\b|look(ing|ed) (at|through|in|into|over)|found\\b|relevant (chats|files)|got\\b|getting\\b)"],
     ["web", "^(us(ing|ed) (the |your |a )?(browser|chrome)|download(ing|ed)|search(ing|ed)|brows(ing|ed)|fetch(ing|ed)|visit(ing|ed)|navigat(ing|ed)|look(ing|ed) up|crawl(ing|ed)|google|web search|click(ing|ed)|scroll(ing|ed))\\b"],
@@ -70,24 +99,411 @@
   ],
 
   "topics": {
-    "_about": "Outfits by topic, only from the short lines Chat shows while Claude thinks. Used only while nobody wears anything you picked.",
-    "kitchen": "recipes?|cook(ing|ed)?|bak(e|es|ing)|pasta|biryani|curry|dinner|lunch|breakfast|dessert|ingredients?|kitchen|dough|sauce|meals?|snacks?|chai|paneer|chef",
-    "hospital": "health|doctors?|symptoms?|medicines?|medications?|medical|hospital|vitamins?|headaches?|fever|disease|nurses?|clinic|blood test",
-    "space": "space|planets?|rockets?|mars|moon|galax(y|ies)|astronauts?|nasa|isro|orbits?|satellites?|telescope|black holes?|stars",
-    "site": "construction|renovat\\w*|architects?|plumbing|cement|bricks?|scaffold\\w*|concrete|carpent\\w*|flat interior",
-    "court": "kings?|queens?|royal\\w*|empires?|mughal|maratha|palaces?|castles?|monarch\\w*|dynast(y|ies)",
-    "wizards": "magic\\w*|wizards?|spells?|fantasy|dragons?|potions?|hogwarts",
-    "workshop": "christmas|santa|gifts?|presents|secret santa",
-    "sheriff": "cowboys?|western|sheriff|rodeo|desert",
-    "bees": "bees?|honey|hives?|pollinat\\w*",
-    "farm": "farm\\w*|crops?|cows?|tractors?|cattle|agricultur\\w*|poultry",
-    "halloween": "halloween|ghosts?|horror|spooky|haunted|vampires?|zombies?",
-    "snow": "snow\\w*|winter|ski(ing)?|penguins?|himalaya\\w*|ice|glaciers?",
-    "lab": "chemistry|chemicals?|experiments?|physics|biology|molecul\\w*|laborator(y|ies)|science|scientific|equations?",
-    "football": "football|soccer|goal ?keepers?|fifa|world cup|premier league|penalt(y|ies)",
-    "garden": "gardens?|gardening|plants?|flowers?|seeds?|soil|houseplants?|roses?",
-    "film": "films?|movies?|cinema|screenplay|scripts? for|directors?|trailers?|storyboard|short film|youtube",
-    "pirates": "pirates?|ships?|sail\\w*|treasure|ocean|sea|beach(es)?|crabs?|boats?|navy",
-    "gentlemen": "etiquette|wedding|suits?|interview|negotiat\\w*|formal|invest\\w*|stocks?|mutual funds?"
+    "_about": "Outfits by subject, from the line Claude is on, or else from the title of the chat. One 'sure' word is enough, and of the 'maybe' words it takes two different ones. What is in 'never' doesn't count, such as disk space, which has nothing to do with rockets. Where one of the 'plain' words comes up he puts on nothing at all, since dressing up would be wrong. An asterisk stands for any ending. The names are those of the teams in src/crews.ts.",
+    "plain": [
+      "abuse", "abused", "anxiety", "assault", "break up", "breakup", "cancer", "chemotherapy", "condolence*", "death",
+      "depress*", "died", "divorce", "dying", "earthquake victims", "fired from", "funeral", "genocide", "grief", "grieving",
+      "heartbroken", "icu", "laid off", "layoff", "miscarriage", "murder", "obituary", "panic attack", "panic attacks", "passed away",
+      "rape", "self harm", "self-harm", "suicid*", "terminal illness", "tumor", "tumour", "war crimes"
+    ],
+    "never": [
+      "abs value", "action item", "all over", "anchor link", "anchor tag", "antivirus", "apache hive", "apache iceberg", "api of", "apollo client",
+      "app launch", "apple watch", "arsenal of", "atomic commit", "atomic design", "avalanche crypto", "baked in", "bank holiday", "bat file", "battle-tested",
+      "be patient", "beat the deadline", "bee gees", "brand dna", "browser cookies", "browser history", "budget phone", "build script", "build scripts", "building a",
+      "building blocks", "building the", "camera ready", "captain's log", "celebrate the launch", "cell phone", "cell phones", "cell value", "chapter markers", "character limit",
+      "characters in", "characters long", "chat history", "child component", "child element", "child node", "child process", "class name", "classes in", "cold start",
+      "color space", "colour space", "comet browser", "computer science", "construction drawing", "construction lines", "context menu", "contract test", "cook up", "cookie consent",
+      "cookie policy", "cookies banner", "core idea", "core web vitals", "country code", "course of", "cow say", "cowsay", "crane kick", "crop image",
+      "crop the", "cropping", "crown prince of", "css class", "cursor position", "dark mode", "dark theme", "data science", "decision tree", "deep learning",
+      "dependency injection", "design portfolio", "directory tree", "disk space", "dna of the brand", "docker container ship", "docker ship", "dom element", "dom tree", "drop-down menu",
+      "dropdown menu", "duck typing", "duckduckgo", "element id", "elevator pitch", "emoji reaction", "emoji reactions", "energy level", "excel cell", "excel formula",
+      "family of fonts", "farm out", "feature flight", "field name", "field names", "file shares", "file tree", "film grain", "firewall", "five stars",
+      "flight mode", "floor price", "follow suit", "font weight", "font weights", "food for thought", "form field", "form fields", "formula in excel", "foundation model",
+      "free up space", "freeing up space", "freeze the", "frozen lockfile", "function presents", "ghost button", "ghost cms", "ghost text", "gift card code", "git branch",
+      "git history", "github stars", "goal of", "goals for", "goose bumps", "grade of steel", "half-baked", "hamburger menu", "hammer out", "health check",
+      "health checks", "health endpoint", "healthcheck", "heart of", "history of the file", "hive mind", "honey pot", "honeypot", "html element", "ice breaker",
+      "iceberg model", "icebreaker", "icebreakers", "injection attack", "input field", "install wizard", "installation wizard", "island architecture", "java island", "jira ticket",
+      "jupyter", "king of the hill", "king size", "king-size", "kitchen sink", "lamp stack", "launch date", "launch plan", "launch the", "launching",
+      "lawsuit", "leaf node", "leaf nodes", "learn more", "light mode", "lights out", "line space", "link farm", "localhost port", "logo construction",
+      "machine learning", "magic link", "magic number", "magic numbers", "map over", "map the", "mapping", "mars bar", "match any", "match the",
+      "matches the", "meeting notes", "menu bar", "mercury retrograde", "model training", "model weights", "mother board", "mother tongue", "motherboard", "movie file",
+      "my goal", "nails it", "name space", "namespace", "notes app", "nurse a", "of course", "open port", "over a", "over and over",
+      "over it", "over the", "paint tool", "paintbrush", "parent element", "parent node", "patch notes", "patient with", "pattern match", "paywall",
+      "penguin random house", "pitch deck", "plant a flag", "plant the seeds", "plot a chart", "plot the", "plotting", "polar chart", "polar coordinates", "port number",
+      "portfolio site", "portfolio website", "power plant", "present file", "present in", "present the", "presenting", "presently", "presents a", "product launch",
+      "python the snake", "quantum leap", "reaction to", "reactions to", "record label", "relationship", "release notes", "render farm", "reps from", "rising star",
+      "rocket science", "rocket.chat", "root node", "round trip time", "royal enfield", "royal mail", "royalties", "royalty free", "royalty-free", "rubber stamp",
+      "rule of", "rule out", "rules for", "run the tests", "running a", "running the", "rust on", "rust stain", "sales pitch", "saturn return",
+      "scale the", "scale up", "scaling", "scatter plot", "scene graph", "school of thought", "score the", "screenshot", "screenshots", "screw up",
+      "scripts for the build", "search history", "seed data", "seed the database", "seeding the database", "seeds in the database", "server farm", "set of", "sets of", "sets the",
+      "setup wizard", "share the", "share your", "shares a", "shares the", "shell script to back up", "ship a feature", "ship it", "ship the", "ship this",
+      "shipped", "shipping", "shot list for", "sitemap", "skeleton loader", "skeleton loading", "skeleton screen", "ski mask", "skin care routine price", "skin of the app",
+      "sleep command", "sleep mode", "snow leopard", "snowflake", "snowflake schema", "sound good", "sound like", "sounds good", "space around", "space between",
+      "special characters", "spell check", "spell-check", "spellcheck", "spelling", "spelling bee", "spice up", "spreadsheet formula", "sql injection", "star rating",
+      "stars on github", "sticky notes", "storage space", "string match", "suit your", "suits you", "support ticket", "swap space", "table cell", "test it",
+      "test the", "testing the", "text field", "the goal is", "track changes", "tracking", "traffic lights", "train a model", "train the model", "training a model",
+      "training data", "training set", "treasure trove", "treatment of the", "tree shaking", "tree view", "tree-shaking", "trip up", "unit test for", "video call",
+      "video call link", "virus scan", "visa card", "visa debit", "voyager app", "wall of text", "wave function", "weights and biases", "western europe", "western line",
+      "western railway", "western suburbs", "white space", "whitespace", "wizard step", "workspace", "zombie process", "zombie processes"
+    ],
+    "subjects": {
+      "kitchen": {
+        "sure": [
+          "air fryer", "bake", "baked", "bakery", "baking", "barbecue", "biryani", "breakfast", "brownie", "brownies",
+          "brunch", "burger", "burgers", "butter chicken", "cake", "cakes", "chai", "chapati", "chef", "chefs",
+          "chole", "chutney", "cook", "cookbook", "cooked", "cookies recipe", "cooking", "cooks", "cuisine", "cupcake",
+          "curries", "curry", "daal", "dal", "dessert", "desserts", "dinner", "dosa", "dough", "frying pan",
+          "garam masala", "grilling", "gulab jamun", "halwa", "idli", "ingredient", "ingredients", "jalebi", "kheer", "khichdi",
+          "kitchen", "ladoo", "lasagna", "lassi", "leftovers", "lunch", "marinade", "marinate*", "masala", "meal plan",
+          "meal prep", "naan", "noodles", "omelette", "pakora", "pancake", "pancakes", "paneer", "paratha", "pasta",
+          "pastry", "pav bhaji", "pizza", "poha", "pressure cooker", "pulao", "rajma", "ramen", "recipe", "recipes",
+          "roti", "sabzi", "salad", "sambar", "samosa", "sandwich", "sandwiches", "seasoning", "snack", "snacks",
+          "soup", "sourdough", "spaghetti", "stew", "sushi", "tandoori", "upma", "vada pav", "waffles"
+        ],
+        "maybe": [
+          "boil", "bread", "butter", "cheese", "chicken", "coffee", "drink", "eat", "eating", "egg",
+          "eggs", "fish", "flour", "food", "fry", "garlic", "grill", "juice", "meal", "meals",
+          "meat", "menu", "milk", "oil", "onion", "onions", "oven", "potato", "potatoes", "restaurant",
+          "rice", "salt", "sauce", "spice", "spices", "spicy", "sugar", "tasty", "tea", "tomato",
+          "tomatoes", "vegetable*"
+        ]
+      },
+      "hospital": {
+        "sure": [
+          "acne", "allergic", "allergies", "allergy", "ambulance", "antibiotic*", "asthma", "back pain", "blood pressure", "blood report",
+          "blood test", "blood tests", "cardiolog*", "cholesterol", "clinic", "cough", "ct scan", "dental", "dentist", "dermatolog*",
+          "diabetes", "diagnos*", "doctor", "doctors", "dosage", "eczema", "fever", "first aid", "flu", "fracture",
+          "headache", "headaches", "hospital", "hospitals", "ibuprofen", "infection", "infections", "knee pain", "lab report", "medication",
+          "medications", "medicine", "medicines", "migraine*", "mri", "nurse", "nurses", "painkiller*", "paracetamol", "patient care",
+          "pharmacist", "pharmacy", "physiotherap*", "pregnan*", "prescription", "sore throat", "sprain", "stomach ache", "surgeon", "surgery",
+          "symptom", "symptoms", "tablets dosage", "thyroid", "toothache", "vaccination", "vaccine", "vaccines", "vitamin", "vitamin d",
+          "vitamins", "x-ray"
+        ],
+        "maybe": [
+          "blood", "bones", "disease", "diseases", "dose", "health", "healthy", "heart", "immune", "injury",
+          "kidney", "liver", "lungs", "medical", "muscle pain", "pain", "patient", "patients", "skin", "sleep",
+          "tablet", "tablets", "therapy", "treatment", "virus", "wound"
+        ]
+      },
+      "space": {
+        "sure": [
+          "alien", "aliens", "andromeda", "apollo 11", "asteroid", "asteroids", "astronaut", "astronauts", "astronom*", "astrophysics",
+          "big bang", "black hole", "black holes", "chandrayaan", "comet", "comets", "constellation", "constellations", "cosmolog*", "cosmonaut*",
+          "eclipse", "exoplanet*", "gaganyaan", "galaxies", "galaxy", "hubble", "interstellar", "isro", "james webb", "jupiter",
+          "light year", "light years", "lunar", "mangalyaan", "mars rover", "meteor*", "milky way", "moon landing", "nasa", "nebula",
+          "nebulae", "neptune", "outer space", "planet", "planets", "pluto", "rocket", "rockets", "satellite launch", "saturn",
+          "solar system", "space mission", "space shuttle", "space station", "space telescope", "space travel", "spacecraft", "spaceship", "spacex", "supernova*",
+          "telescope", "telescopes", "ufo", "uranus"
+        ],
+        "maybe": [
+          "cosmic", "earth", "galactic", "gravity", "launch", "mars", "mercury", "moon", "orbit", "orbiting",
+          "orbits", "satellite", "satellites", "sky", "space", "star", "stars", "sun", "universe", "venus",
+          "voyager"
+        ]
+      },
+      "site": {
+        "sure": [
+          "architect", "architects", "architecture of a house", "blueprint", "blueprints", "brick", "bricklay*", "bricks", "bulldozer", "carpent*",
+          "cement", "civil engineer*", "concrete", "construction", "contractor", "contractors", "crane operator", "demolition", "drywall", "excavator",
+          "false ceiling", "flat interior", "floor plan", "floor plans", "floor tiles", "hammer and nails", "hard hat", "home improvement", "interior work", "masonry",
+          "modular kitchen", "painting the house", "plaster", "plastering", "plumber", "plumbing", "power drill", "renovat*", "roofing", "scaffold",
+          "scaffolding", "skyscraper", "skyscrapers", "tiling", "wall paint", "woodwork*"
+        ],
+        "maybe": [
+          "balcony", "bathroom", "beam", "building", "ceiling", "drill", "electrician", "flat", "floor", "foundation",
+          "hammer", "house", "nails", "paint", "roof", "screws", "tiles", "wall", "walls", "wiring",
+          "wood"
+        ]
+      },
+      "court": {
+        "sure": [
+          "akbar", "aristocra*", "ashoka", "castle", "castles", "chess opening", "chess openings", "chess strategy", "chhatrapati", "chola",
+          "coronation", "crown jewels", "dynasties", "dynasty", "emperor", "emperors", "empire", "empires", "empress", "feudal",
+          "game of thrones", "kingdom", "kingdoms", "knights", "maharaja", "maharajas", "maharani", "maratha", "marathas", "maurya*",
+          "medieval", "monarch", "monarchs", "monarchy", "mughal", "mughals", "palace", "palaces", "pharaoh", "pharaohs",
+          "queen", "queens", "rajput*", "royal family", "royals", "royalty", "shah jahan", "shivaji", "sultan", "sultanate",
+          "throne", "tsar", "tudor", "tudors", "victorian"
+        ],
+        "maybe": [
+          "ancient", "battle", "bishop", "chess", "crown", "duke", "fort", "history", "king", "kings",
+          "knight", "noble", "prince", "princess", "reign", "rook", "royal", "rule", "throne room"
+        ]
+      },
+      "wizards": {
+        "sure": [
+          "d&d", "dragon", "dragons", "dumbledore", "dungeon master", "dungeons and dragons", "elves", "enchant*", "fairies", "fairy tale",
+          "fairy tales", "fantasy novel", "fantasy story", "fantasy world", "gandalf", "goblin", "goblins", "harry potter", "hermione", "hogwarts",
+          "lord of the rings", "magic spell", "magic spells", "magic trick", "magic tricks", "magic wand", "magician", "magicians", "middle-earth", "mythical",
+          "narnia", "necromanc*", "potion", "potions", "sorcer*", "spellbook", "tarot", "tolkien", "unicorn", "unicorns",
+          "voldemort", "witchcraft", "wizard", "wizardry", "wizards", "worldbuilding"
+        ],
+        "maybe": [
+          "curse", "dungeon", "fantasy", "folklore", "legend", "mage", "magic", "magical", "mystical", "myth",
+          "prophecy", "quest", "spell", "spells", "wand", "witch", "witches"
+        ]
+      },
+      "workshop": {
+        "sure": [
+          "advent calendar", "anniversary gift", "birthday gift", "birthday present", "boxing day", "carols", "christmas", "christmas tree", "gift guide", "gift idea",
+          "gift ideas", "gift wrapping", "gingerbread", "mistletoe", "north pole", "reindeer", "rudolph", "santa", "santa claus", "secret santa",
+          "sleigh", "stocking stuffer*", "wrapping paper", "xmas"
+        ],
+        "maybe": [
+          "anniversary", "birthday", "december", "elf", "festive", "gift", "gifts", "holiday", "holidays", "ornament",
+          "ornaments", "present for", "surprise", "wrap"
+        ]
+      },
+      "sheriff": {
+        "sure": [
+          "arizona", "bounty hunter", "cacti", "cactus", "clint eastwood", "cowboy", "cowboys", "cowgirl", "gabbar", "gunslinger*",
+          "lasso", "old west", "outlaw", "outlaws", "red dead", "red dead redemption", "rodeo", "sahara", "saloon", "sheriff",
+          "sholay", "spaghetti western", "texas", "texas ranger", "thar desert", "tumbleweed", "western film", "western movie", "wild west"
+        ],
+        "maybe": [
+          "bandit", "bandits", "canyon", "desert", "duel", "dust", "horse", "horses", "ranch", "rattlesnake",
+          "revolver", "wanted", "western"
+        ]
+      },
+      "bees": {
+        "sure": [
+          "apiary", "bee", "beehive", "beehives", "beekeep*", "bees", "beeswax", "bumblebee", "bumblebees", "hive",
+          "hives", "honey", "honeybee", "honeybees", "honeycomb", "hornet", "hornets", "pollen", "pollinat*", "royal jelly",
+          "wasp", "wasps"
+        ],
+        "maybe": [
+          "ants", "butterflies", "butterfly", "buzzing", "colony", "insect", "insects", "nectar", "sting", "swarm"
+        ]
+      },
+      "farm": {
+        "sure": [
+          "agricultur*", "barn", "cattle", "chickens", "cow", "cows", "crop yield", "crops", "dairy farm", "farm",
+          "farmer", "farmers", "farming", "farms", "fertili?er*", "goat", "goats", "harvest", "harvesting", "henhouse",
+          "irrigation", "kisan", "livestock", "mandi prices", "organic farming", "paddy", "pigs", "ploughing", "poultry", "rooster",
+          "sheep", "sugarcane", "tractor", "tractors", "wheat"
+        ],
+        "maybe": [
+          "animals", "barley", "corn", "field", "fields", "hay", "hen", "maize", "milk", "monsoon",
+          "pig", "rural", "soil", "village"
+        ]
+      },
+      "ducks": {
+        "sure": [
+          "baby name", "baby names", "baby shower", "babysit*", "bedtime stories", "bedtime story", "children's book", "children's song", "children's songs", "diaper*",
+          "duck", "duckling", "ducklings", "ducks", "family tree", "family trip", "geese", "goose", "kids' cartoon", "kindergarten",
+          "lullabies", "lullaby", "newborn", "newborns", "nursery rhyme", "nursery rhymes", "parenting", "preschool", "rubber duck", "swan",
+          "swans", "toddler", "toddlers"
+        ],
+        "maybe": [
+          "babies", "baby", "birds", "child", "children", "family", "feathers", "kids", "mom", "mother",
+          "mum", "parents", "playground", "pond"
+        ]
+      },
+      "halloween": {
+        "sure": [
+          "bhoot", "bhootiya", "chudail", "creepypasta", "dracula", "exorcis*", "frankenstein", "ghost", "ghosts", "graveyard",
+          "halloween", "haunted", "horror", "horror movie", "jack-o'-lantern", "paranormal", "poltergeist", "pumpkin carving", "scary movie", "scary stories",
+          "scary story", "seance", "skeletons", "skulls", "spooky", "stephen king", "stree 2", "trick or treat", "tumbbad", "vampire",
+          "vampires", "werewolf", "werewolves", "zombie", "zombies"
+        ],
+        "maybe": [
+          "bats", "costume", "costumes", "creepy", "dark", "midnight", "monster", "monsters", "nightmare", "pumpkin",
+          "pumpkins", "scary", "skeleton", "spirit", "witch", "witches"
+        ]
+      },
+      "snow": {
+        "sure": [
+          "antarctic*", "antarctica", "arctic", "avalanche", "blizzard", "everest", "frostbite", "glacier", "glaciers", "gulmarg",
+          "himalaya*", "ice hockey", "ice skating", "iceberg", "icebergs", "iceland", "igloo", "kashmir trip", "ladakh", "manali",
+          "penguin", "penguins", "polar bear", "polar bears", "siberia", "ski resort", "ski trip", "skiing", "snow", "snowboard*",
+          "snowfall", "snowman", "snowstorm", "sub-zero", "winter"
+        ],
+        "maybe": [
+          "cold", "freezing", "frost", "frozen", "ice", "icy", "jacket", "mountain", "mountains", "peak",
+          "ski", "summit", "sweater", "trek", "trekking"
+        ]
+      },
+      "lab": {
+        "sure": [
+          "algebra", "atom", "atoms", "biochemistry", "biology", "calculus", "chemical", "chemical reaction", "chemicals", "chemistry",
+          "crispr", "curie", "differential equation", "differential equations", "dna", "einstein", "electromagnet*", "enzyme", "enzymes", "genetics",
+          "genome", "higgs", "hypothesis testing", "lab experiment", "laboratories", "laboratory", "microbiolog*", "microscope", "molecular", "molecule",
+          "molecules", "neuroscience", "newton's laws", "particle accelerator", "periodic table", "petri dish", "photosynthesis", "physics", "pythagor*", "quantum",
+          "quantum mechanics", "relativity", "rna", "science experiment", "science fair", "science project", "scientist", "scientists", "test tube", "thermodynamics",
+          "titration", "trigonometry"
+        ],
+        "maybe": [
+          "acid", "cell", "cells", "electrons", "element", "energy", "equation", "equations", "experiment", "experiments",
+          "formula", "hypothesis", "lab", "math", "maths", "reaction", "research paper", "science", "scientific", "theory"
+        ]
+      },
+      "football": {
+        "sure": [
+          "arsenal", "ballon d'or", "barcelona fc", "bundesliga", "champions league", "chelsea fc", "corner kick", "durand cup", "fifa", "football",
+          "footballer", "footballers", "free kick", "goal keeper", "goalkeeper", "haaland", "hat-trick", "isl", "la liga", "liverpool fc",
+          "manchester city", "manchester united", "mbappe", "messi", "midfielder", "neymar", "offside rule", "penalty kick", "penalty shootout", "premier league",
+          "real madrid", "ronaldo", "serie a", "soccer", "striker", "sunil chhetri", "uefa", "world cup final"
+        ],
+        "maybe": [
+          "barcelona", "coach", "derby", "dribbl*", "goal", "goals", "kick", "league", "match", "offside",
+          "penalty", "score", "squad", "stadium", "team", "tournament", "transfer window", "world cup"
+        ]
+      },
+      "garden": {
+        "sure": [
+          "bonsai", "compost", "composting", "flower", "flowerbed", "flowers", "garden", "gardener", "gardening", "gardens",
+          "greenhouse", "houseplant", "houseplants", "hydroponic*", "indoor plant", "indoor plants", "jasmine", "kitchen garden", "lavender", "lawn care",
+          "lawn mower", "marigold", "money plant", "monstera", "orchid", "orchids", "potted plant", "pruning", "repot*", "rose bush",
+          "roses", "seedling", "seedlings", "succulent", "succulents", "sunflower", "sunflowers", "terrace garden", "tulip", "tulips",
+          "tulsi", "watering plants"
+        ],
+        "maybe": [
+          "balcony", "bloom", "blooming", "grass", "grow", "growing", "herbs", "leaf", "leaves", "plant",
+          "plants", "pot", "pots", "seed", "seeds", "soil", "sunlight", "tree", "trees", "watering"
+        ]
+      },
+      "film": {
+        "sure": [
+          "anime", "bollywood", "box office", "christopher nolan", "cinema", "cinematograph*", "documentaries", "documentary", "film", "film director",
+          "film editing", "film trailer", "filmfare", "filmmak*", "films", "hollywood", "imdb", "letterboxd", "marvel movie", "movie",
+          "movie director", "movie trailer", "movies", "netflix series", "oscar", "oscars", "plot twist", "rajamouli", "scorsese", "screenplay",
+          "screenwriting", "shah rukh khan", "short film", "spielberg", "srk", "storyboard", "storyboards", "tarantino", "tollywood", "vfx",
+          "video editing", "vlog", "vlogging", "vlogs", "web series", "youtube channel", "youtube script", "youtube video"
+        ],
+        "maybe": [
+          "actor", "actors", "actress", "camera", "characters", "director", "edit", "episode", "netflix", "plot",
+          "reel", "reels", "scene", "scenes", "script", "scripts", "season", "series", "shot", "shots",
+          "trailer", "video", "videos", "youtube"
+        ]
+      },
+      "pirates": {
+        "sure": [
+          "anchor and chain", "beach", "beaches", "black pearl", "buccaneer*", "captain jack sparrow", "coral reef", "coral reefs", "crab", "crabs",
+          "cruise ship", "cruise ships", "deep sea", "dolphin", "dolphins", "jack sparrow", "lighthouse", "luffy", "navy", "ocean",
+          "oceans", "octopus", "one piece", "pirate", "pirates", "pirates of the caribbean", "sailboat", "sailboats", "sailing", "sailor",
+          "sailors", "scuba", "shark", "sharks", "shipwreck", "shipwrecks", "snorkel*", "submarine", "submarines", "titanic",
+          "treasure", "treasure hunt", "treasure map", "viking", "vikings", "whale", "whales"
+        ],
+        "maybe": [
+          "anchor", "boat", "boats", "captain", "coast", "crew", "fishing", "harbor", "harbour", "island",
+          "islands", "parrot", "port city", "sail", "sand", "sea", "ship", "ships", "wave", "waves"
+        ]
+      },
+      "gentlemen": {
+        "sure": [
+          "black tie", "boardroom", "business plan", "cover letter", "cufflinks", "dividend", "dividends", "dress code", "etiquette", "fixed deposit",
+          "groom", "income tax", "interview preparation", "interview question", "interview questions", "investing", "investment", "investments", "investor", "investors",
+          "ipo", "itr filing", "james bond", "job interview", "mutual fund", "mutual funds", "negotiat*", "nifty", "notice period", "offer letter",
+          "peaky blinders", "portfolio allocation", "resignation letter", "retirement plan*", "salary negotiation", "sensex", "share market", "sherlock", "sherlock holmes", "sip investment",
+          "stock market", "tailored suit", "tax return", "three-piece suit", "tuxedo", "wedding", "weddings"
+        ],
+        "maybe": [
+          "bank", "budget", "business", "career", "contract", "cv", "finance", "financial", "formal", "interview",
+          "invest", "job", "manager", "meeting", "money", "office", "resume", "salary", "shares", "stocks",
+          "suit", "suits", "tax"
+        ]
+      },
+      "cricket": {
+        "sure": [
+          "ashes", "batsman", "batsmen", "batter", "bcci", "bowler", "bowlers", "bumrah", "cover drive", "cricket",
+          "cricketer", "cricketers", "csk", "dhoni", "duckworth", "eden gardens", "gavaskar", "googly", "gully cricket", "hardik pandya",
+          "icc", "ipl", "jadeja", "kkr", "kohli", "lbw", "mumbai indians", "odi", "ranji", "rcb",
+          "rohit sharma", "run rate", "sachin", "t20", "t20 world cup", "tendulkar", "test match", "virat", "wankhede", "wicket",
+          "wicketkeeper", "wickets", "yorker"
+        ],
+        "maybe": [
+          "bat", "batting", "boundary", "bowling", "captain", "century", "innings", "match", "over", "overs",
+          "pitch", "score", "stadium", "team", "toss", "tournament"
+        ]
+      },
+      "gym": {
+        "sure": [
+          "barbell", "bench press", "bodybuilding", "calisthenics", "cardio", "couch to 5k", "creatine", "crossfit", "deadlift", "deadlifts",
+          "dumbbell", "dumbbells", "gym", "half marathon", "hiit", "hypertrophy", "kettlebell", "leg day", "marathon training", "one rep max",
+          "personal trainer", "pilates", "powerlifting", "progressive overload", "protein powder", "pull-ups", "pullups", "push pull legs", "push-ups", "pushup",
+          "pushups", "squats", "strength training", "stretching routine", "surya namaskar", "treadmill", "warm-up routine", "weight training", "whey", "workout",
+          "workouts", "yoga", "yoga poses"
+        ],
+        "maybe": [
+          "abs", "biceps", "chest", "core workout", "exercise", "exercises", "fitness", "muscle", "muscles", "protein",
+          "reps", "routine", "running plan", "sets", "shoulders", "squat", "stamina", "strength", "stretch", "stretching",
+          "training", "weights"
+        ]
+      },
+      "music": {
+        "sure": [
+          "a r rahman", "ableton", "album", "albums", "arijit singh", "bansuri", "beethoven", "chord progression", "chord progressions", "coldplay",
+          "concert", "concerts", "drum kit", "drummer", "drums", "fl studio", "flute", "guitar", "guitar chords", "guitars",
+          "handpan", "harmonium", "hip hop", "hip-hop", "jazz", "kalimba", "karaoke", "lata mangeshkar", "logic pro", "lyrics",
+          "melodies", "melody", "mozart", "music production", "music theory", "orchestra", "pianist", "piano", "playlist", "playlists",
+          "raga", "ragas", "rapper", "saxophone", "sheet music", "sitar", "song", "songs", "songwriting", "spotify",
+          "symphony", "tabla", "taylor swift", "trumpet", "ukulele", "violin"
+        ],
+        "maybe": [
+          "artist", "audio", "band", "bass", "beat", "beats", "chord", "chords", "classical", "music",
+          "musical", "notes", "remix", "rhythm", "scale", "sing", "singer", "singing", "sound", "track",
+          "tracks", "tune"
+        ]
+      },
+      "coding": {
+        "sure": [
+          "api endpoint", "api key setup", "back-end", "backend", "bash script", "bug fix", "c++", "codebase", "compiler", "cron job",
+          "css", "cursor ide", "debug", "debugging", "django", "docker", "fastapi", "firebase", "flask", "front-end",
+          "frontend", "git clone", "git commit", "git merge", "git pull", "git push", "git rebase", "github", "gitlab", "gnome extension",
+          "golang", "graphql", "html", "java program", "javascript", "kotlin", "kubernetes", "laravel", "leetcode", "linux command",
+          "list comprehension", "merge conflict", "mongodb", "mysql", "next.js", "nextjs", "node.js", "nodejs", "npm", "php code",
+          "postgres*", "programming", "pull request", "python code", "python script", "react app", "react component", "reactjs", "refactor*", "regex",
+          "rest api", "rustlang", "shell script", "software engineer*", "source code", "sql", "sql query", "stack trace", "supabase", "syntax error",
+          "tailwind", "terminal command", "traceback", "typescript", "unit test", "unit tests", "vercel", "vs code", "vscode", "vue.js",
+          "web app", "web development"
+        ],
+        "maybe": [
+          "algorithm", "api", "app", "bug", "build", "code", "coder", "coding", "commit", "component",
+          "database", "deploy", "deployment", "developer", "error", "function", "git", "java", "library", "linux",
+          "package", "python", "react", "rust", "script", "server", "software", "terminal", "ubuntu", "website"
+        ]
+      },
+      "travel": {
+        "sure": [
+          "airbnb", "airline", "airlines", "airport", "airports", "backpack*", "bali", "boarding pass", "cheap flights", "dubai",
+          "europe trip", "flight booking", "flight ticket", "flight tickets", "goa", "homestay", "hostel booking", "hotel booking", "hotels in", "irctc",
+          "itineraries", "itinerary", "jaipur", "japan trip", "jet lag", "kerala backwaters", "layover", "packing list", "paris", "passport",
+          "pondicherry", "rishikesh", "road trip", "rome", "schengen", "sightseeing", "singapore trip", "tatkal", "thailand", "tourism",
+          "tourist", "tourist visa", "tourists", "train ticket", "train tickets", "travel", "travel insurance", "traveling", "traveller", "travelling",
+          "trip to", "udaipur", "vande bharat", "vietnam", "visa application", "visa requirements"
+        ],
+        "maybe": [
+          "abroad", "booking", "country", "destination", "destinations", "flight", "flights", "holiday", "holidays", "hotel",
+          "hotels", "luggage", "map", "places to visit", "suitcase", "ticket", "tickets", "tour", "train", "trains",
+          "trip", "trips", "vacation", "visa", "weekend"
+        ]
+      },
+      "exams": {
+        "sure": [
+          "assignment deadline", "board exam", "board exams", "cbse", "cgpa", "college admission", "convocation", "dissertation", "entrance exam", "exam",
+          "exam preparation", "examination", "examinations", "exams", "flashcard", "flashcards", "gmat", "gpa", "graduation", "gre prep",
+          "homework", "icse", "ielts", "jee", "mock test", "mock tests", "mpsc", "multiplication tables", "ncert", "neet",
+          "previous year papers", "question paper", "revision notes", "revision plan", "scholarship", "scholarships", "semester", "spaced repetition", "ssc cgl", "study plan",
+          "study schedule", "study timetable", "syllabus", "thesis", "toefl", "university admission", "upsc", "viva"
+        ],
+        "maybe": [
+          "assignment", "chapter", "class", "college", "course", "degree", "essay", "grade", "grades", "learn",
+          "learning", "lecture", "lectures", "marks", "notes", "quiz", "revision", "school", "student", "students",
+          "study", "studying", "teacher", "test", "tutor", "university"
+        ]
+      },
+      "diwali": {
+        "sure": [
+          "baisakhi", "bhai dooj", "bhaubeej", "chakli", "choti diwali", "dahi handi", "dandiya", "deepavali", "dhanteras", "diwali",
+          "diya", "diyas", "durga puja", "dussehra", "eid", "faral", "firecracker", "firecrackers", "fireworks", "ganesh chaturthi",
+          "ganeshotsav", "ganpati", "garba", "govardhan puja", "gudi padwa", "holi", "iftar", "janmashtami", "karanji", "karwa chauth",
+          "lakshmi puja", "laxmi puja", "makar sankranti", "mehendi", "navratri", "new year's eve", "onam", "pongal", "rakhi", "raksha bandhan",
+          "ramadan", "rangoli", "rangolis", "sangeet"
+        ],
+        "maybe": [
+          "celebrat*", "decoration", "decorations", "family", "festival", "festivals", "kurta", "lamp", "lamps", "lantern",
+          "lanterns", "lehenga", "lights", "mithai", "pooja", "puja", "saree", "sweets", "temple"
+        ]
+      }
+    }
   }
 }

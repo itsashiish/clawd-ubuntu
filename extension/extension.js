@@ -6,6 +6,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 /** Tells install.sh that this loader is running. It is gone after a restart. */
 const MARK = `${GLib.get_user_runtime_dir()}/clawd-chat-loader`;
@@ -13,12 +14,20 @@ const MARK = `${GLib.get_user_runtime_dir()}/clawd-chat-loader`;
 export default class ClawdLoader extends Extension {
     async enable() {
         this._isOn = true;
-        const {default: ClawdChat} = await import(`file://${this._newest()}/main.js`);
-        if (!this._isOn || this._clawd)
-            return;
-        this._clawd = new ClawdChat(this.path);
-        this._clawd.enable();
-        GLib.file_set_contents(MARK, '');
+        try {
+            const {default: ClawdChat} = await import(`file://${this._newest()}/main.js`);
+            if (!this._isOn || this._clawd)
+                return;
+            this._clawd = new ClawdChat(this.path);
+            this._clawd.enable();
+            GLib.file_set_contents(MARK, '');
+        } catch (e) {
+            // Without a word he would just not be there.
+            console.error(e);
+            if (!this._hasTold)
+                Main.notifyError('Clawd couldn’t start', `Restart the laptop once. If he still isn’t there, install him again. (${e.message})`);
+            this._hasTold = true;
+        }
     }
 
     _newest() {

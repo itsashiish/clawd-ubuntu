@@ -18,5 +18,7 @@ if [ -f "$KEEP/accessibility-before" ]; then
   rm -f "$KEEP/accessibility-before"
 fi
 rm -rf "$HOME/.local/share/gnome-shell/extensions/clawd-chat@itsashiish"
-if [ "${1:-}" = --all ]; then rm -rf "$HOME/.config/clawd-chat"; fi
+SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
+rm -f "$SHARE/applications/io.github.itsashiish.ClawdSetup.desktop" "$SHARE/icons/hicolor/scalable/apps/clawd-ubuntu.svg"
+if [ "${1:-}" = --all ]; then rm -rf "$HOME/.config/clawd-chat"; rm -f "$HOME/.cache/clawd-chat-arrival" "$HOME/.cache/clawd-chat-hello"; fi
 echo "Clawd is gone, and the accessibility switch is back as it was."
