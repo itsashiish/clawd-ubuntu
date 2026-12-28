@@ -1,5 +1,27 @@
 # How he grew
 
+## 0.5 Takes Centre Stage
+
+**Where he stands**
+
+- On the left, in the centre or on the right, as you pick in his settings. Right is still how he starts, and nothing changes there
+- He hops over to his new place. At his computer he ducks behind the message box and comes up over there
+- In the centre his minis stand on both sides of him, and on the left to his right. He looks over to the side they are on
+- He steps aside for the round scroll arrow, and at the left end for the buttons under an answer and Duet's status line. His minis keep off the arrow as well, wherever he stands
+- In a new chat he stands beside the greeting, and hops to his place once the chat has begun
+- A button under him gets its own clicks
+
+**His windows**
+
+- The wardrobe is a small theatre now. All six stand on a message box under a red curtain, and the light is on whoever you're dressing
+- They duck, change and come up smiling, and their eyes follow the pointer. All of that is off when GNOME's animations are off
+- Teams and clothes are on cards, with a badge for what's on, and on whom
+- Save, Surprise me and Undress are real buttons at the end of the message box
+- The settings show his place and his size on a piece of Chat. Click there to put him somewhere else
+- In a low window everything scrolls, and Esc closes the search from anywhere
+- The Clawd app has the same stage. The curtain is closed while he is off
+- After an update the Clawd app doesn't ask for a restart that isn't needed any more
+
 ## 0.4 Claude Helps Clawd
 
 **Where he stands**

@@ -63,6 +63,8 @@ if [ -n "$IS_BACK" ]; then
   printf '\n\nDone, no restart needed. Clawd turns up on the message box within a few seconds.\n'
 elif [ -e "$RUNS" ]; then
   gnome-extensions disable "$UUID"; sleep 1; gnome-extensions enable "$UUID"
+  # Until he is back, so that the Clawd app sees him there and doesn't ask for a restart.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -e "$RUNS" ] && break; sleep 0.3; done
   printf '\n\nDone, no restart needed. The new Clawd turns up on the message box within a few seconds.\n'
 elif [ -n "$IS_UPDATE" ]; then
   printf '\n\nDone. Restart the laptop once, then open Claude. His outfits and settings are kept. Later updates need no restart.\n'

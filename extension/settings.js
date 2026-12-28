@@ -2,7 +2,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {everyoneFrom, favouritesFrom, NOBODY} from './clawd.js';
+import {everyoneFrom, favouritesFrom, isStand, NOBODY} from './clawd.js';
 
 export const SETTINGS_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'clawd-chat']);
 const FILE = GLib.build_filenamev([SETTINGS_DIR, 'wardrobe.json']);
@@ -32,6 +32,8 @@ export function readSettings() {
         minis: flag('minis', true),
         company: flag('company', false),
         size: SIZES.includes(kept.size) ? kept.size : 2,
+        /** At which end of the message box he stands, or in its centre. */
+        stand: isStand(kept.stand) ? kept.stand : 'right',
         /** When he may show himself again, in milliseconds, after he was asked to stay away for a while. */
         hiddenUntil: Number.isFinite(kept.hiddenUntil) ? kept.hiddenUntil : 0,
     };

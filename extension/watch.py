@@ -6,8 +6,8 @@ JSON whenever something changed: places, sizes, kinds of work and yes or no. Nev
 against rules.json in memory and dropped. It writes no files and opens no network connection. It ends with the
 program that started it.
 
-Lines it takes on stdin:  pid <n>   pace <milliseconds>   fine <milliseconds, or 0>   topics <0 or 1>   look   again (says
-it once more, also if nothing changed). Between two looks, "fine" only follows the place of the message box, and says
+Lines it takes on stdin:  pid <n>   pace <milliseconds>   fine <milliseconds, or 0>   topics <0 or 1>
+stand <left, centre or right>   arrow <0 or 1, whether he could be in its way>   look   again (says it once more, also if nothing changed). Between two looks, "fine" only follows the place of the message box, and says
 {"at": ...}.
 """
 import json, os, re, select, sys, time, warnings
@@ -27,6 +27,8 @@ BETWEEN = 1.8      # the same without a status line, which comes and goes
 STOPPED = 3.0      # seconds after which a clock that stands still is no longer running
 STALE = 900.0      # seconds after which a status line that never changed is taken for part of a message
 LEAST_FOR_BOX = 200
+HIS = 56           # how far over the message box he is in the way of something
+ASKS_AGAIN = 0.45  # seconds between two questions about the arrow, when it should be coming or going
 LINES_UP = 420     # how far over the message box a status line can be
 EVERY = 6.0        # seconds between two looks at the conversation while nothing is going on
 TITLE_AT = (0.0, 4.0, 10.0, 25.0)   # seconds into an answer at which the chat's title is read, until it says something
@@ -47,7 +49,7 @@ def compile_rules(path=os.path.join(HERE, "rules.json")):
     any_of = lambda words: rx(r"(?<![\w-])(?:" + "|".join(word(w) for w in sorted(words, key=len, reverse=True)) + r")(?![\w-])")
     return {
         "not_chat": rx(p["not_chat_address"]), "tabs": rx(p["tabs"]), "chat_tab": rx(p["chat_tab"]), "box": rx(p["box"]),
-        "not_box": rx(p["not_box"]), "not_in_box": rx(p["not_in_box"]), "queued": rx(p["queued"]), "takes_out": rx(p["takes_out"]),
+        "not_box": rx(p["not_box"]), "not_in_box": rx(p["not_in_box"]), "queued": rx(p["queued"]), "takes_out": rx(p["takes_out"]), "arrow": rx(p["arrow"]),
         "time": rx(l["time"]), "count": rx(l["count"]), "actions": rx(l["actions"]), "more": rx(l["more"]), "failed": rx(l["failed"]),
         "status": [(k, rx(v)) for k, v in st["kinds"]], "status_at": rx(st["address"]), "status_box": rx(st["box"]), "status_words": st["words"],
         "pad": p["pad"], "covers": p["covers_him"], "stop": rx(t["stop"]), "live": rx(t["live"]), "not_steps": rx(raw["not_steps"]),
@@ -249,6 +251,7 @@ class Screen:
         self.rules = rules
         self.duets = set()   # only kept here, and never written anywhere
         self.topics = True   # whether he dresses for the subject at all
+        self.stand, self.wants_arrow = "right", False
         self.forget()
 
     def forget(self):
@@ -257,6 +260,10 @@ class Screen:
         self.good = None         # where the message box was when it last made sense
         self.is_typed = False
         self.felt = self.place = None
+        self.nearest, self.said = [], []   # what comes right before the message box, and the status lines, each with where it is
+        self.last = None         # where the last paragraph of the conversation is
+        self.greets, self.greets_at, self.greets_asks, self.greeted = None, None, 0, -1e9
+        self.arrow, self.scrolled, self.asks_left, self.asked_at, self.asks_again = None, None, 0, -1e9, 0.0
 
     def find_app(self, pid):
         desk = Atspi.get_desktop(0)
@@ -385,6 +392,7 @@ class Screen:
             found = [(n, r) for n in nodes[:end] if (r := rect(n)) is not None]
             if end is not None or len(nodes) < most or any(r[1] + r[3] < y - 260 * by for _, r in found[-4:]):
                 break
+        self.last = rect(nodes[end]) if end is not None else None
         return [(n, r) for n, r in found if r[2] > 1 and r[3] > 1]
 
     def files(self, near, line, own, by):
@@ -486,6 +494,7 @@ class Screen:
         is_bare = found is not None and any(found[0] + found[2] - r[0] - r[2] < 5 * by and found[1] + found[3] - r[1] - r[3] < 5 * by for r in mine)
         # Files can be next to that part instead of in it. They come right before the text.
         known, nearby = {n.path for n, _ in near}, self.nearby(y, by)
+        self.nearest = nearby
         near += [(n, r) for n, r in nearby if n.path not in known and quiet(n.get_role) in kinds]
         over_it = [(n, r) for n, r in near if r[0] >= x - 90 * by and r[0] + r[2] <= x2 + 180 * by and r[1] + r[3] <= y + 14 * by
                    and abs(r[0] + r[2] / 2 - middle) > 24 * by and not self.rules["not_in_box"].search(words(n))]
@@ -563,7 +572,7 @@ def find_subject(text, rules):
 
 
 class Look:
-    __slots__ = ("size", "page", "box", "chat", "covered", "stop", "lines", "status", "letters", "is_code", "trouble", "place", "asks")
+    __slots__ = ("size", "page", "box", "chat", "covered", "stop", "lines", "status", "letters", "is_code", "trouble", "place", "asks", "near", "greets")
 
 
 def kind_of(name, rules):
@@ -690,7 +699,7 @@ NOT_STATUS = (R.PARAGRAPH, R.HEADING, R.LIST_ITEM, R.LINK, R.BLOCK_QUOTE, R.TABL
 def statuses(screen, main, where, box, is_his):
     """The short lines that say what Claude is at, such as in Duet, each as (kind, which, topic). Never part of a message."""
     rules, by, found, seen = screen.rules, screen.by, [], 0
-    is_duet = screen.is_duet(where)
+    is_duet, screen.said = screen.is_duet(where), []
     spoken = [n for live in screen.survey.of(screen.page, (R.STATUS_BAR, R.NOTIFICATION), 12) for n in [live] + find(live, [R.STATIC, R.LABEL], 4)]
     # Chat has a stop button, and lines of steps that look just the same, so there only what is announced counts.
     shown = find(main, [R.STATIC, R.LABEL, R.BUTTON], 120, True) if is_duet else []
@@ -720,7 +729,117 @@ def statuses(screen, main, where, box, is_his):
             one = (kind, hash(name), subject_of(name, rules) if screen.topics else None)
             if one not in found:
                 found.append(one)
+            if r is not None:
+                screen.said.append(r)
     return found[::-1]
+
+
+def arrow(screen, box, by):
+    """
+    The round button that goes to the end of the conversation. It comes and goes in the middle, right over the message box,
+    once one has scrolled away from the end. Asking what is at a place is a lot of work for the app, so it is asked soon
+    when the end is out of sight, and otherwise only now and then.
+    """
+    if not screen.wants_arrow:
+        screen.arrow = screen.scrolled = None
+        return None
+    now = time.monotonic()
+    ends = [r[1] + r[3] for r in (screen.last, *(r for _, r in screen.nearest[:3])) if r is not None]
+    is_away, scrolled = bool(ends) and max(ends) > box[1] + 12 * by, (screen.was, screen.last, ends)
+    if scrolled != screen.scrolled:
+        # Once more after it, since the arrow only fades in then.
+        screen.scrolled, screen.asks_left = scrolled, 2
+    again = ASKS_AGAIN if is_away != (screen.arrow is not None) else max(3 * ASKS_AGAIN, screen.asks_again)
+    if now - screen.asked_at < (again if screen.asks_left else 4 if screen.arrow else 12):
+        return screen.arrow
+    screen.asks_left, screen.asked_at = max(0, screen.asks_left - 1), now
+    screen.arrow = find_arrow(screen, box, by)
+    screen.asks_again = min(6, (time.monotonic() - now) * 80)
+    return screen.arrow
+
+
+def over_the_middle(screen, box, high):
+    return quiet(lambda: screen.page.get_component_iface().get_accessible_at_point(round(box[0] + box[2] / 2), round(box[1] - high), Atspi.CoordType.WINDOW))
+
+
+def find_arrow(screen, box, by):
+    x, node = box[0] + box[2] / 2, over_the_middle(screen, box, 36 * by)
+    for _ in range(3):
+        if node is None or quiet(node.get_role) in (R.BUTTON, R.TOGGLE_BUTTON, R.DOCUMENT_WEB):
+            break
+        node = quiet(node.get_parent)
+    if node is None or quiet(node.get_role) not in (R.BUTTON, R.TOGGLE_BUTTON):
+        return None
+    r = rect(node)
+    if r is None or not (18 * by <= r[2] <= 72 * by and 18 * by <= r[3] <= 72 * by) or abs(r[0] + r[2] / 2 - x) > 16 * by or inside(r, box, 0):
+        return None
+    # Something round exactly in the middle, since it turns into three dots while Claude is at work, or else by its name.
+    # A message has small buttons as well.
+    is_round = abs(r[2] - r[3]) < 4 * by and abs(r[0] + r[2] / 2 - x) < 4 * by and r[1] + r[3] < box[1]
+    return r if is_round or screen.rules["arrow"].search(words(node)) else None
+
+
+def greeting(screen, box, by):
+    """
+    The words that greet one in a new chat, in the middle over the message box, as [from, how wide, how far over the box].
+    Only there does the box stand free in the window, so nothing is asked in a chat that has begun.
+    """
+    page = rect(screen.page)
+    below = page[1] + page[3] - box[1] - box[3] if page else 0
+    if screen.stand == "right" or below < max(90 * by, 0.18 * page[3]):
+        screen.greets = screen.greets_at = None
+        return None
+    now, at = time.monotonic(), (box, page)
+    if at != screen.greets_at:
+        # A few times soon after it came, since the words can come later than the box.
+        screen.greets_at, screen.greets_asks, screen.greeted = at, 3, -1e9
+    if now - screen.greeted >= (ASKS_AGAIN if screen.greets_asks else EVERY):
+        screen.greets_asks, screen.greeted = max(0, screen.greets_asks - 1), now
+        screen.greets = find_greeting(screen, box, by)
+    return screen.greets
+
+
+def find_greeting(screen, box, by):
+    middle = box[0] + box[2] / 2
+    for high in (36 * by, 56 * by):
+        node = over_the_middle(screen, box, high)
+        for _ in range(3):
+            if node is None or quiet(node.get_role) == R.DOCUMENT_WEB:
+                break
+            text = quiet(node.get_text_iface)
+            long = quiet(text.get_character_count, 0) if text is not None else 0
+            # How large the words are, since what holds them can be as wide as the page. Where they are isn't asked, since
+            # that counts from the page's corner in one version of the app and from the window's in another.
+            e = quiet(lambda: text.get_range_extents(0, long, Atspi.CoordType.WINDOW)) if 3 < long < 120 else None
+            r = rect(node) if e is not None and e.width > 0 else None
+            if r is not None:
+                wide, tall = min(e.width, r[2]), min(e.height, r[3])
+                half, over = abs(r[0] + r[2] / 2 - middle) + wide / 2, box[1] - r[1] - (r[3] + tall) / 2
+                if tall < 130 * by and -8 * by < over < HIS * by and half < box[2] * 0.6 and abs(r[0] + r[2] / 2 - middle) < 90 * by:
+                    return [round(middle - half - box[0]), round(half * 2), round(over)]
+                break
+            node = quiet(node.get_parent)
+    return None
+
+
+def in_his_way(screen, box, by):
+    """
+    What he should not stand on, as [from, how wide] along the message box: the arrow, and at the left end the buttons under
+    an answer and Duet's status line.
+    """
+    found = [r] if (r := arrow(screen, box, by)) is not None else []
+    if screen.stand != "right":
+        said = [(r[0] - 14 * by, r[1], r[2] + 28 * by, r[3]) for r in screen.said]
+        presses = [r for n, r in screen.nearest if screen.survey.role(n) in (R.BUTTON, R.TOGGLE_BUTTON)]
+        found += [r for r in said + presses if r[2] < 300 * by and box[1] - HIS * by < r[1] + r[3] <= box[1] + 8 * by and r[1] < box[1] and overlap(r, (box[0], r[1], box[2], r[3]))]
+    spots = []
+    for r in sorted(found):
+        # Buttons in a row are one thing.
+        if spots and r[0] - spots[-1][1] < 24 * by:
+            spots[-1][1] = max(spots[-1][1], r[0] + r[2])
+        else:
+            spots.append([r[0], r[0] + r[2]])
+    return [[round(a - box[0]), round(b - a)] for a, b in spots[:6]]
 
 
 def troubled(screen, chrome, box, larger, rules, out):
@@ -799,7 +918,10 @@ def look_at(screen, pid, is_full):
             out.chat = bool(rules["chat_tab"].search(name))
 
     # Anything that opens over the place he stands in.
-    his = (box[0] + box[2] - 240 * larger, box[1] - 110 * larger, 240 * larger, 110 * larger)
+    # At the left end and in the centre he may have stepped aside, and he goes to the right of a greeting in the centre.
+    out.greets = greeting(screen, box, larger)
+    from_, wide = {"left": (0, 420 * larger), "centre": (box[2] / 2 - 110 * larger, 360 * larger) if out.greets is None else (box[2] / 2 - 110 * larger, box[2] / 2 + 110 * larger)}.get(screen.stand, (box[2] - 240 * larger, 240 * larger))
+    his = (box[0] + from_, box[1] - 110 * larger, wide, 110 * larger)
     covers = {"menu": R.MENU, "list box": R.LIST_BOX, "dialog": R.DIALOG, "alert dialog": R.ALERT}
     out.covered = any(overlap(r, his) for n in screen.survey.of(screen.page, [covers[c] for c in rules["covers"] if c in covers], 12)
                       if is_on(n, S.SHOWING) and quiet(n.get_role) != R.ALERT and (r := rect(n)) and r[2])
@@ -811,6 +933,8 @@ def look_at(screen, pid, is_full):
     near = find(chrome, [R.BUTTON, R.TOGGLE_BUTTON], 60) if chrome is not screen.entry else find(screen.page, [R.BUTTON, R.TOGGLE_BUTTON], 40, True)
     out.stop = any(rules["stop"].search(words(b)) and (r := rect(b)) and inside(r, box, 30 * larger) for b in near)
     out.status = [] if out.stop else statuses(screen, main, where, box, is_his)
+    screen.said = [] if out.stop else screen.said
+    out.near = in_his_way(screen, box, larger)
     if not is_full:
         return out
     if not out.stop and screen.is_duet(where):
@@ -1134,7 +1258,7 @@ def news(seen, turn, moved, now):
         "turn": turn.is_on, "n": turn.number, "act": turn.act(now), "wrote": turn.wrote,
         "steps": [{"kind": step[0], "on": bool(step[1])} for step in steps[-12:]] if turn.is_on else [], "all": turn.earlier + len(turn.steps) if turn.is_on else 0,
         "past": turn.earlier, "fails": turn.fails, "status": turn.by_status,
-        "trouble": turn.trouble, "topic": turn.subject(), "moved": moved,
+        "trouble": turn.trouble, "topic": turn.subject(), "moved": moved, "near": seen.near, "greets": seen.greets,
     }
 
 
@@ -1238,6 +1362,10 @@ def main():
                 pace.fine = int(rest) / 1000
             elif word == "topics":
                 screen.topics = rest == "1"
+            elif word == "stand" and rest in ("left", "centre", "right"):
+                screen.stand = rest
+            elif word == "arrow":
+                screen.wants_arrow = rest == "1"
             elif word == "again":
                 told = None
             elif word == "look":

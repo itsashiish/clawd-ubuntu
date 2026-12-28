@@ -8,7 +8,7 @@
   },
 
   "place": {
-    "_about": "Only the Chat section. An address or a chosen tab that matches 'not_chat' hides him. 'box' is the message box; 'pad' is used only when the app doesn't say how large the box is: left of its buttons, above the first line, right, below, around what it holds, above a file, and above the buttons of the bar that says a message is queued, which 'queued' tells.",
+    "_about": "Only the Chat section. An address or a chosen tab that matches 'not_chat' hides him. 'box' is the message box; 'pad' is used only when the app doesn't say how large the box is: left of its buttons, above the first line, right, below, around what it holds, above a file, and above the buttons of the bar that says a message is queued, which 'queued' tells. 'arrow' is the round button in the middle that goes to the end of the conversation, which he and his minis keep off.",
     "not_chat_address": "/(code|claude-code[^/]*|cowork|epitaxy|local_sessions|tasks?|agents?|settings|login|artifacts?)(/|$|\\?)",
     "tabs": "^(chat|cowork|code)$",
     "chat_tab": "^chat$",
@@ -17,6 +17,7 @@
     "not_in_box": "scroll|jump|latest|bottom|newest|upgrade|dismiss|new messages?|queued|send now|^(copy|read aloud|good response|bad response|retry|regenerate|like|dislike|share|thumbs|edit( message)?$)",
     "pad": [15, 21, 15, 12, 11, 18, 6],
     "queued": "^(\\d+ )?(messages? )?(are |is )?(queued|waiting to (be )?send?t?)( messages?)?\\b",
+    "arrow": "scroll|jump|latest|newest|bottom|new messages?|go (down|to)|\\bdown\\b",
     "takes_out": "^(remove|delete|discard|detach)\\b",
     "covers_him": ["menu", "list box", "dialog", "alert dialog"]
   },

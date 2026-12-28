@@ -14,7 +14,7 @@ You need **Ubuntu 26.04** (GNOME 50) or **26.10** (GNOME 51), and the Claude des
 
 ### The easy way
 
-<img align="right" src="docs/app.png" width="230" alt="The Clawd app: Clawd is on, with buttons to open his wardrobe and to take him off">
+<img align="right" src="docs/app.png" width="230" alt="The Clawd app: Clawd stands on a little stage under the curtain, with buttons to open his wardrobe and to take him off">
 
 1. Download **[clawd-ubuntu.deb](https://github.com/itsashiish/clawd-ubuntu/releases/latest/download/clawd-ubuntu.deb)**.
 2. Open your Downloads folder and double-click it. The App Center opens.
@@ -134,11 +134,23 @@ Two switches in his settings decide how far it goes:
 | on | **on** | What you picked, until a subject comes up. 90 seconds after the answer he is back in your outfit |
 | off | | Only what you picked |
 
+## Left, centre or right
+
+![Clawd hops from the right end of the message box to its centre, works there with minis on both sides, then hops to the left end and back](docs/places.gif)
+
+He stands wherever you like on the message box. Pick a place in his settings and he hops over.
+
+- **Right**, at the end by the microphone. This is how he starts.
+- **Centre**, exactly in the middle, with minis on both sides of him. When Chat's round scroll arrow comes up there, he steps aside for it and comes back once it's gone. In a new chat he stands beside the greeting until you've sent something.
+- **Left**, with his minis to his right. He makes room for the buttons under an answer and for Duet's status line.
+
+At either end he keeps the same distance from it at every size. Whatever button is under him gets its own clicks.
+
 ## He keeps his feet on the box
 
 ![The message box grows with lines and a picture, and Clawd rides up and down on its edge](docs/height.gif)
 
-New lines, pictures, files, a queued message, forty empty lines, a wider window, Duet's sidebar: he rides the top edge up and down with it. Small, Normal or Large, he keeps the same distance from the box's right end.
+New lines, pictures, files, a queued message, forty empty lines, a wider window, Duet's sidebar: he rides the top edge up and down with it.
 
 ## The rest of the time
 
@@ -176,17 +188,18 @@ New lines, pictures, files, a queued message, forty empty lines, a wider window,
 
 **Right-click him** and his wardrobe opens in a window of its own.
 
-<p align="center"><img src="docs/wardrobe.png" width="460" alt="The wardrobe window: Clawd and his minis as pirates, a row of tabs, and teams to pick from"></p>
+<p align="center"><img src="docs/wardrobe.png" width="480" alt="The wardrobe window: Clawd and his minis stand as pirates on a small theatre stage with a red curtain, over tabs and cards with teams to pick from"></p>
 
-- **Teams** dress all six of them at once. There are 26.
+- **The stage** shows all six. Click one of them and the light is on whoever you're dressing. They duck behind the message box, change, and come up smiling.
+- **Teams** dress all six of them at once. There are 26, and a badge says which one is on, and on whom.
 - **Sets** are one team member's whole outfit, for whoever you pick at the top.
 - **Hats, clothes and accessories:** about 120 of them, for him or for any mini.
-- **Favourites:** put a look together, press the star, and it's one click away.
+- **Favourites:** put a look together, press the star on the message box, and it's one click away.
 - **Surprise me** dresses all six in things that go together.
 - **Search:** just start typing, or press Ctrl+F. **Undo** brings back what you took off.
-- **Settings** have his size, the two switches for dressing up, whether the minis help or keep him company, and a button that hides him for an hour.
+- **Settings** have his place and his size, shown on a piece of Chat, the two switches for dressing up, whether the minis help or keep him company, and a button that hides him for an hour.
 
-<p align="center"><img src="docs/settings.png" width="460" alt="The settings: his size on a small message box, his clothes, the minis and a break"></p>
+<p align="center"><img src="docs/settings.png" width="480" alt="The settings: his place and his size on a small message box, his clothes and the minis"></p>
 
 It all stays on after a restart and after an update.
 
@@ -227,7 +240,7 @@ flowchart LR
 
 Seeing what Claude does is nearly all of it. This is what that adds, for the Claude app and himself together, as a share of **one** processor core. It was measured on a stand-in for the app, so yours will differ.
 
-| A chat with 1,500 messages | Before (0.3) | Now (0.4) |
+| A chat with 1,500 messages | At first (0.3) | Now |
 | --- | --- | --- |
 | Claude is writing | 23% | 13% |
 | Nothing happens | 22% | 9% |
@@ -288,6 +301,7 @@ bash install.sh        # puts your copy on the message box
 | `extension/main.js` | paints him on Claude's window and hears clicks |
 | `extension/extension.js` | loads the newest version of him |
 | `extension/wardrobe.js` | the wardrobe and the settings, in one window |
+| `extension/stage.js` | the little stage in his windows |
 | `extension/settings.js` | keeps outfits, favourites and switches |
 | `extension/check.py` | writes the check file |
 | `extension/clawd.js` | built from `src/` and `busy-clawd/`, not edited by hand |
@@ -295,6 +309,7 @@ bash install.sh        # puts your copy on the message box
 | `src/brain.ts` | what he makes of what Claude does |
 | `src/crews.ts` | the seven new teams, made from the original's pieces |
 | `src/engine.ts` | runs the original drawing and movement |
+| `src/stand.ts` | where he and his minis stand on the message box |
 | `src/figures.ts` | the wardrobe's pictures, taken over from the original |
 | `busy-clawd/` | samyin999's own files, unchanged |
 

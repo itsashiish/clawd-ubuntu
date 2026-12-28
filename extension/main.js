@@ -15,20 +15,17 @@ import St from 'gi://St';
 import {PACKAGE_VERSION} from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {Brain, Clawd, FRAME_MS, HEIGHT, HELPER_WIDTH, MOST_HELPERS, WIDTH, nextArrival} from './clawd.js';
+import {Brain, Clawd, FRAME_MS, HEIGHT, nextArrival, planFor, WIDTH} from './clawd.js';
 import {isFirstHello, isHidden, readArrival, readSettings, SETTINGS_DIR, writeArrival} from './settings.js';
 
-/**
- * In his own pixels at Normal size: from the right side of his body to the right end of the message box, whatever size he
- * is, and what he keeps free there at least. Then what is right of his body in his drawing, for his computer.
- */
-const RIGHT = 52;
-const EDGE = 4;
-const DESK = 44;
-/** What is kept free at the left end of the message box, in his own pixels. */
-const FREE = 10;
 /** Milliseconds he takes to step aside for his computer, which only a large one has to. */
 const ASIDE = 420;
+/** Milliseconds that nothing has to be in his way before he goes back, and at the left end, where something often is. */
+const BACK = {left: 5000, centre: 1500, right: 1500};
+/** From one place on the message box to another he hops: how far in one hop, in his own pixels, how many at most, and frames for each. */
+const HOPS = {far: 42, most: 7, lasts: 8};
+/** With so many minis, or in a box as narrow as that, somebody can get to the middle of it, wherever he stands. */
+const REACH = {minis: 3, narrow: 620};
 /** Looks at Claude's window, in milliseconds apart. */
 const PACE = {busy: 350, busyBehind: 600, watched: 500, behind: 1500, away: 5000};
 /** Between two looks the message box itself is followed this closely while he is in the window that is used, since it grows as one types. */
@@ -51,6 +48,8 @@ class ClawdStage extends St.DrawingArea {
         super._init({reactive: true, opacity: 0, name: 'clawd-chat'});
         this.parts = [];
         this.unit = 2;
+        /** What is under him on the page, each as [from, to] in this picture. */
+        this.under = [];
         this._colors = new Map();
     }
 
@@ -84,8 +83,11 @@ class ClawdStage extends St.DrawingArea {
         if (!this.should_pick(context) || this.opacity < 128)
             return;
         const u = this.unit;
-        for (const [x, y, w, h] of this.parts)
-            this.pick_box(context, new Clutter.ActorBox({x1: x * u, y1: y * u, x2: (x + w) * u, y2: (y + h) * u}));
+        for (const [x, y, w, h] of this.parts) {
+            // A button under him gets its own clicks.
+            if (!this.under.some(([from, to]) => from < (x + w) * u && to > x * u))
+                this.pick_box(context, new Clutter.ActorBox({x1: x * u, y1: y * u, x2: (x + w) * u, y2: (y + h) * u}));
+        }
     }
 });
 
@@ -102,6 +104,9 @@ class Companion {
         this._goneAt = -Infinity;
         this._arrivedAt = -Infinity;
         this._timers = new Set();
+        /** What is in his way, as [from, to] along the message box: what he keeps off, and what was seen last. */
+        this._spots = this._seen = [];
+        this._greeting = null;
         this._watch();
     }
 
@@ -171,8 +176,8 @@ class Companion {
         }
         this._startedAt = now();
         this._pace = this._fine = 0;
-        this._topics = undefined;
-        this.retopic();
+        this._topics = this._stands = this._arrows = undefined;
+        this._tellWishes();
         this._say(`pid ${this.pid}`);
         this._setPace();
         this._lines = new Gio.DataInputStream({base_stream: this._process.get_stdout_pipe()});
@@ -212,12 +217,26 @@ class Companion {
         this._after(this._crashes <= 5 ? 3000 * this._crashes : GOOD, () => this._watch());
     }
 
-    /** The chat's title and lines are only looked at for a subject while he may dress for one. */
-    retopic() {
-        const {topics} = this._extension.settings;
+    /** The chat's title and lines are only looked at for a subject while he may dress for one, and what is in his way goes by where he stands. */
+    _tellWishes() {
+        const {topics, stand} = this._extension.settings;
         if (topics !== this._topics) {
             this._topics = topics;
             this._say(`topics ${topics ? 1 : 0}`);
+        }
+        if (stand !== this._stands) {
+            this._stands = stand;
+            this._say(`stand ${stand}`);
+        }
+        this._watchArrow();
+    }
+
+    /** The round arrow in the middle is only looked for while he or his minis could stand on it. */
+    _watchArrow() {
+        const isNear = this._extension.settings.stand === 'centre' || (this._clawd?.live.helpers.length ?? 0) >= REACH.minis || (this._box?.w ?? Infinity) < REACH.narrow;
+        if (isNear !== this._arrows) {
+            this._arrows = isNear;
+            this._say(`arrow ${isNear ? 1 : 0}`);
         }
     }
 
@@ -272,6 +291,10 @@ class Companion {
         this._brain.hear(news);
         this._setPace();
         const window = this._fit(news);
+        if (window)
+            this._greeting = news.greets && [news.greets[0], news.greets[0] + news.greets[1], news.greets[2]].map(n => n * this._box.zoom);
+        if (window)
+            this._keepOff(news.near.map(([from, wide]) => [from * this._box.zoom, (from + wide) * this._box.zoom]));
         if (!window) {
             // The window is just changing its size, or this is about one that isn't there yet.
             this._hide();
@@ -304,7 +327,7 @@ class Companion {
             match.dx = frame.x - buffer.x + frame.width - (news.page[0] + news.page[2]) * zoom;
             match.dy = frame.y - buffer.y + frame.height - (news.page[1] + news.page[3]) * zoom;
         }
-        this._box = {x: x + match.dx, y: y + match.dy, w, h, wide: match.window.get_buffer_rect().width, high: match.window.get_buffer_rect().height};
+        this._box = {x: x + match.dx, y: y + match.dy, w, h, zoom, wide: match.window.get_buffer_rect().width, high: match.window.get_buffer_rect().height};
         return match.window;
     }
 
@@ -321,6 +344,32 @@ class Companion {
     }
 
     // ---- Where he stands ----
+
+    /** He makes way at once, for all there was lately, and goes back once nothing of that has been in his way for a while. */
+    _keepOff(seen) {
+        this._seen = seen;
+        const isIn = ([a, b], spots) => spots.some(([from, to]) => a > from - 12 && b < to + 12);
+        const news = seen.filter(spot => !isIn(spot, this._spots));
+        if (news.length > 0)
+            this._spots = [...this._spots, ...news].slice(-12);
+        if (this._spots.every(spot => isIn(spot, seen))) {
+            this._drop(this._backId);
+            this._backId = 0;
+        } else if (!this._backId)
+            this._backId = this._after(BACK[this._extension.settings.stand], () => this._goBack());
+    }
+
+    _goBack() {
+        this._backId = 0;
+        // At the left end the buttons under the answer go while Claude writes the next, and come again after it.
+        if (this._extension.settings.stand === 'left' && this._news?.turn) {
+            this._backId = this._after(BACK.left, () => this._goBack());
+            return;
+        }
+        this._spots = this._seen;
+        if (this._stage && this._clawd && this._box)
+            this._place(true);
+    }
 
     _show(isCovered) {
         const parent = this._window?.get_compositor_private();
@@ -348,6 +397,10 @@ class Companion {
     }
 
     _place(isSmooth, duration = 100) {
+        // On his way to another place he is only told where to once he is there.
+        if (this._trip)
+            return;
+        const {settings} = this._extension;
         const {x, y} = this._box;
         // Never past the edge of the window, also when the message box is.
         const [buffer, frame] = [this._window.get_buffer_rect(), this._window.get_frame_rect()];
@@ -355,23 +408,36 @@ class Companion {
         const scale = this._window.get_monitor() >= 0 ? global.display.get_monitor_scale(this._window.get_monitor()) : 1;
         // Always a whole number of the screen's own pixels, so that each of his is as large as the next.
         const unitOf = size => Math.max(1, Math.round(size * scale)) / scale;
-        const [unit, normal] = [unitOf(this._extension.settings.size), unitOf(2)];
-        // His body ends in the same place at every size. Where his computer would then stick out, he steps aside for it.
-        const [stands, sits] = [RIGHT * normal - DESK * unit, Math.max(RIGHT * normal - DESK * unit, EDGE * normal)];
-        this._isAside = this._clawd?.isAtDesk === true;
-        const room = Math.max(0, Math.min(MOST_HELPERS, Math.floor(((w - sits) / unit - WIDTH - FREE) / HELPER_WIDTH)));
-        const [wide, high] = [(WIDTH + room * HELPER_WIDTH) * unit, HEIGHT * unit];
+        const [unit, normal] = [unitOf(settings.size), unitOf(2)];
+        this._isSitting = this._clawd?.isAtDesk === true;
+        const plan = planFor({stand: settings.stand, width: w, unit, normal, isAtDesk: this._isSitting, spots: this._spots, greeting: this._greeting});
+        const high = HEIGHT * unit;
         const snap = n => Math.round(n * scale) / scale;
         this._fits = w >= WIDTH * unit && y >= high * 0.6;
         this._stage.unit = unit;
-        this._stage.set_size(Math.ceil(wide), Math.ceil(high));
-        const to = {x: snap(x + w - (this._isAside ? sits : stands) - wide), y: snap(y - high)};
-        if (this._clawd && this._clawd.room !== room) {
-            this._clawd.room = room;
-            this._clawd.redraw(false);
-            this._stage.paintParts(this._clawd.parts);
-            isSmooth = false;
+        const to = {x: snap(x + plan.left), y: snap(y - high)};
+        // A new chat has a greeting in the middle. He goes round it, and back once the chat has begun.
+        if (isSmooth && this._canTravel && this._at?.y === to.y && this._plan?.stand === plan.stand && Math.abs(plan.shift - this._plan.shift) > 6) {
+            this._moveOver();
+            return;
         }
+        const before = this._plan;
+        this._plan = plan;
+        this._stand = settings.stand;
+        if (this._clawd) {
+            const isOther = before?.base !== plan.base || before.stand !== plan.stand || this._clawd.room !== plan.room;
+            this._clawd.settle(plan, !isSmooth || !this._isLively());
+            if (isOther || !isSmooth) {
+                this._clawd.redraw(false);
+                this._stage.paintParts(this._clawd.parts);
+            }
+            if (isOther)
+                isSmooth = false;
+        }
+        // Someone may still be on the way back from further out.
+        const wide = this._clawd?.isOnTheMove ? Math.max(plan.wide, before?.wide ?? 0) : plan.wide;
+        this._stage.set_size(Math.ceil(wide * unit), Math.ceil(high));
+        this._stage.under = this._seen.map(spot => spot.map(n => n - plan.left));
         const hasMoved = this._at && (this._at.x !== to.x || this._at.y !== to.y);
         this._at = to;
         if (isSmooth && !hasMoved)
@@ -383,6 +449,48 @@ class Companion {
         else
             this._stage.set_position(to.x, to.y);
         this._stage.queue_repaint();
+    }
+
+    /**
+     * Another place on the message box was picked. His minis duck, he hops over, and they come up around him there. When he
+     * can't hop, since he is at his computer or asleep, he goes behind the message box as well.
+     */
+    get _canTravel() {
+        return Boolean(this._clawd && this._opacity === 255 && this._frameId && this._isLively());
+    }
+
+    _moveOver() {
+        this._clawd.duck(true, !this._clawd.canHop);
+        this._trip = this._clawd.ducked.isHimToo ? 'behind' : 'hops';
+    }
+
+    /** One frame of that. */
+    _goOn() {
+        const {_clawd: clawd, _stage: stage} = this;
+        if (this._trip === 'back') {
+            if (!clawd.trip) {
+                clawd.duck(false, false);
+                this._trip = null;
+                this._place(true);
+            }
+            return;
+        }
+        if (clawd.isDucking)
+            return;
+        const him = () => stage.x + (clawd.plan.base + clawd.aside) * stage.unit;
+        const [from, trip] = [him(), this._trip];
+        this._trip = null;
+        this._place(false);
+        const by = from - him();
+        if (trip === 'behind' || by === 0) {
+            clawd.duck(false, trip === 'behind');
+            return;
+        }
+        const hops = Math.max(1, Math.min(HOPS.most, Math.round(Math.abs(by) / stage.unit / HOPS.far)));
+        clawd.travel(hops * HOPS.lasts, hops, by < 0 ? 1 : -1);
+        stage.x += by;
+        stage.ease({x: this._at.x, duration: hops * HOPS.lasts * FRAME_MS, mode: Clutter.AnimationMode.LINEAR});
+        this._trip = 'back';
     }
 
     /** The message box keeps its distance from the bottom, and stays in the middle, until it has been looked at again. */
@@ -419,6 +527,7 @@ class Companion {
         this._hide();
         this._stage?.destroy();
         this._stage = null;
+        this._trip = null;
         this._opacity = undefined;
         this._window = null;
     }
@@ -445,7 +554,9 @@ class Companion {
         this._extension.lastArrival = which;
         writeArrival(which);
         this._arrivedAt = now();
-        this._clawd = new Clawd(doing, everyone, this._clawd?.room ?? 0, this._isLively() ? which : undefined);
+        this._trip = null;
+        this._place(false);
+        this._clawd = new Clawd(doing, everyone, this._plan, this._isLively() ? which : undefined);
         this._told = '';
         this._place(false);
         this._stage.paintParts(this._clawd.parts);
@@ -479,6 +590,7 @@ class Companion {
                 this._told = told;
                 this._clawd.hear(doing, everyone, isAsking);
             }
+            this._watchArrow();
             // Another chat has opened, and Claude isn't answering in it: he turns up there anew.
             if (this._movedAt && now() - this._movedAt > 700) {
                 this._movedAt = 0;
@@ -493,7 +605,9 @@ class Companion {
         const isWatched = global.display.focus_window === this._window && !this._extension.power?.power_saver_enabled;
         if (this._clawd.step(isWatched, !this._isLively()))
             this._stage.paintParts(this._clawd.parts);
-        if (this._clawd.isAtDesk !== this._isAside)
+        if (this._trip)
+            this._goOn();
+        else if (this._clawd.isAtDesk !== this._isSitting)
             this._place(true, ASIDE);
         return GLib.SOURCE_CONTINUE;
     }
@@ -510,22 +624,25 @@ class Companion {
 
     /** Something was picked in the wardrobe. */
     resettle() {
-        this.retopic();
+        this._tellWishes();
         if (isHidden(this._extension.settings))
             return this._sendAway();
         if (this._backSoon) {
-            this._timers.delete(this._backSoon);
-            GLib.source_remove(this._backSoon);
+            this._drop(this._backSoon);
             this._backSoon = 0;
             this._say('again');
         }
-        if (this._stage && this._box)
+        if (!this._stage || !this._box || this._trip)
+            return;
+        if (this._stand !== this._extension.settings.stand && this._canTravel)
+            this._moveOver();
+        else
             this._place(false);
     }
 
     /** For looking into it when something is off: what he sees now, without a word of the chat. */
     describe() {
-        return {news: this._news, scene: this._clawd?.scene, shown: this._opacity === 255, at: this._at, room: this._clawd?.room, helpers: this._clawd?.live.helpers.length, restarts: this._crashes};
+        return {news: this._news, scene: this._clawd?.scene, shown: this._opacity === 255, at: this._at, room: this._clawd?.room, plan: this._plan, spots: this._spots, trip: this._trip, helpers: this._clawd?.live.helpers.length, restarts: this._crashes};
     }
 
     _after(ms, work) {
@@ -536,6 +653,11 @@ class Companion {
         });
         this._timers.add(id);
         return id;
+    }
+
+    _drop(id) {
+        if (this._timers.delete(id))
+            GLib.source_remove(id);
     }
 
     destroy() {
@@ -679,7 +801,8 @@ export default class ClawdChat {
             const gap = 12;
             const right = claude.x + claude.width + gap;
             const left = claude.x - gap - mine.width;
-            const x = right + mine.width <= area.x + area.width ? right : left >= area.x ? left : Math.max(area.x, claude.x + gap * 2);
+            const over = this.settings.stand === 'left' ? Math.min(area.x + area.width, claude.x + claude.width - gap * 2) - mine.width : Math.max(area.x, claude.x + gap * 2);
+            const x = right + mine.width <= area.x + area.width ? right : left >= area.x ? left : over;
             const y = Math.max(area.y, Math.min(claude.y + (claude.height - mine.height) / 2, area.y + area.height - mine.height));
             wardrobe.move_frame(true, Math.round(x), Math.round(y));
             Main.activateWindow(wardrobe);

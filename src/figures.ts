@@ -7,7 +7,7 @@ import { CREWS } from './crews'
 import { BLUE, body, CLAY, eyes, GOLD, GREEN, INK, LEFT, legs, paint, pick, r, RED, stub } from '../busy-clawd/hooks/pixels'
 import type { Part } from '../busy-clawd/hooks/pixels'
 import { ownHat, worn } from '../busy-clawd/hooks/minis'
-import { dress, sew, WARDROBE } from '../busy-clawd/hooks/wardrobe'
+import { dress, NOBODY, sew, WARDROBE } from '../busy-clawd/hooks/wardrobe'
 
 type Slot = keyof Look
 /** Every single thing by slot, in the order it hangs in. */
@@ -45,15 +45,17 @@ const withThis = (look: Look, slot: Slot, id: string): Look => {
 
 // ---- Their pictures ----
 
+/** What someone's face does: smiling or not, and how far to either side they look, in his own pixels. */
+export type Face = { isGlad?: boolean; gaze?: number }
 /** Him, standing, with this on. */
-const standing = (look: Look): readonly Part[] => {
+const standing = (look: Look, { isGlad = false, gaze = 0 }: Face = {}): readonly Part[] => {
   Object.assign(paint, { parts: [], origin: LEFT, drop: 0, isBlinking: false, window: undefined, into: 1, lean: 0, shrug: 0, turned: 0 })
   dress(look)
   legs(12, 44)
   stub(8, 36)
   stub(35, 36, true)
   body(12, 28)
-  eyes(16, 32, 'open', 14)
+  eyes(16 + gaze, 32, isGlad ? 'happy' : 'open', 14)
   sew()
   dress()
 
@@ -67,9 +69,9 @@ const figureOf = (parts: readonly Part[], feet = FEET_X): Figure => ({
   wide: Math.max(...parts.map(([x, , w]) => Math.max(feet - x, x + w - feet))),
   high: Math.max(...parts.map(([, y]) => FEET_Y - y)),
 })
-const himIn = (look: Look): Figure => figureOf(standing(look))
+const himIn = (look: Look, face?: Face): Figure => figureOf(standing(look, face))
 /** A mini, standing, at its real size. */
-const miniIn = (look: Look, who: number): Figure => {
+const miniIn = (look: Look, who: number, { isGlad = false, gaze = 0 }: Face = {}): Figure => {
     Object.assign(paint, { parts: [], origin: 0, drop: 0, isBlinking: false, window: undefined, into: 1, lean: 0, shrug: 0, turned: 0 })
     const has = worn(look)
     ;[2, 4, 9, 11].forEach(x => r(x, 45, 1, 3, CLAY))
@@ -81,7 +83,13 @@ const miniIn = (look: Look, who: number): Figure => {
     if (has === undefined) ownHat(1, 37, pick([GOLD, GREEN, BLUE, RED, '#ee8fb4'], who - 1))
     else has.body(1, 37, 46)
     has?.face(4, 39)
-    ;[4, 11].forEach(x => r(x, 39, 1, 2, INK))
+    ;[4, 11].forEach(x => {
+      const at = x + Math.sign(gaze) * (Math.abs(gaze) > 1 ? 1 : 0)
+      if (!isGlad) return r(at, 39, 1, 2, INK)
+      r(at - 1, 40, 1, 1, INK)
+      r(at, 39, 1, 1, INK)
+      r(at + 1, 40, 1, 1, INK)
+    })
 
     return figureOf(paint.parts, 7)
 }
@@ -101,8 +109,8 @@ const WIDE: View = [-22, -31.5, 44, 31.5]
 /** Whoever reaches out of a view is seen from this much further away, in a picture as large. */
 const FURTHER = 4 / 3
 /** One of them alone. A mini is shown at twice its size, so that it fills the same place. */
-export const alone = (who: number, look: Look, size: number, [x, top, w, down]: View = who === 0 ? WIDE : ALL): Picture => {
-  const { parts, wide, high } = who === 0 ? himIn(look) : miniIn(look, who)
+export const alone = (who: number, look: Look, size: number, [x, top, w, down]: View = who === 0 ? WIDE : ALL, face?: Face): Picture => {
+  const { parts, wide, high } = who === 0 ? himIn(look, face) : miniIn(look, who, face)
   const [scale, more] = who === 0 ? [1, 0] : [2, 2]
   const [y, h] = [top - more, down + more]
   const by = (wide * scale > w / 2 || high * scale > -y ? FURTHER : 1) / scale
@@ -127,11 +135,12 @@ export const TABS = [
 ] as const
 export const PARTS = [
   ['everyone', 'Everyone'],
-  ['him', 'Just Clawd'],
-  ['minis', 'Just the minis'],
+  ['him', 'Clawd'],
+  ['minis', 'The minis'],
 ] as const
 export type Shown = { tab: (typeof TABS)[number][0]; who: number; part: (typeof PARTS)[number][0] }
-export type Card = { key: string; name: string; isOn: boolean; picture: () => Picture; wear: (now: Everyone) => Everyone }
+/** `wornBy` says who has all of it on, for a team that not everyone wears. */
+export type Card = { key: string; name: string; isOn: boolean; wornBy?: Shown['part'] | undefined; picture: () => Picture; wear: (now: Everyone) => Everyone }
 export const isDressed = ({ him, minis }: Everyone): boolean => [him, ...minis].some(one => idOf(one) !== NOTHING)
 
 /** What a saved look is called: the crew it is, or else what he has on. */
@@ -152,6 +161,7 @@ const crewCard = (key: string, name: string, crew: Everyone, now: Everyone, part
   key,
   name,
   isOn: idOfAll(crew) === idOfAll(now),
+  wornBy: idOfAll(crew) === idOfAll(now) ? 'everyone' : isDressed({ ...NOBODY, him: crew.him }) && idOf(crew.him) === idOf(now.him) ? 'him' : isDressed({ ...NOBODY, minis: crew.minis }) && crew.minis.every((look, i) => idOf(look) === idOf(now.minis[i] ?? {})) ? 'minis' : undefined,
   picture: () => photoOf(crew, 2),
   wear: before => ({ him: part === 'minis' ? before.him : crew.him, minis: part === 'him' ? before.minis : crew.minis }),
 })
