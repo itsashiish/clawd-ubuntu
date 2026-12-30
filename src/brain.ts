@@ -2,12 +2,18 @@
  * What Clawd makes of what the watcher sees in Chat: which scene, which minis, which outfit. It takes the place of
  * busy-clawd's register.tsx, which followed a Claude Code session, and keeps its habits where Chat has the same moment.
  */
-import type { Act, Cut, Doing, Everyone, OwnWork } from '../busy-clawd/types'
+import type { Act, Cut, Dials, Doing, Everyone, OwnWork, Spent } from '../busy-clawd/types'
+import { sillyChance } from '../busy-clawd/hooks/dials'
+import { MOUSE } from '../busy-clawd/hooks/mouse'
+import { pick, pickPlace } from '../busy-clawd/hooks/repertoire'
+import type { Chosen } from '../busy-clawd/hooks/repertoire'
+import { COMPUTER, isScreenAct, MOST_HELPERS } from '../busy-clawd/hooks/scenes'
+import { SPENT } from '../busy-clawd/hooks/spent'
+import { maybeSilly } from '../busy-clawd/hooks/thoughts'
 import { CREWS } from './crews'
-import { COMPUTERS, isScreenAct, MOST_HELPERS } from '../busy-clawd/hooks/scenes'
 import { isSameEveryone, NOBODY } from '../busy-clawd/hooks/wardrobe'
 
-type Kind = 'compact' | 'tasks' | 'research' | 'read' | 'web' | 'code' | 'command' | 'reply' | 'think' | 'wait'
+type Kind = 'compact' | 'tasks' | 'research' | 'read' | 'web' | 'code' | 'command' | 'mouse' | 'reply' | 'think' | 'wait'
 /** One line from the watcher: only kinds, numbers and yes or no. */
 export type News = {
   turn: boolean
@@ -23,10 +29,14 @@ export type News = {
   /** The answer is followed by its status line alone, as in Duet. */
   status?: boolean
   trouble: 'limit' | 'offline' | 'error' | 'stopped' | null
+  /** When there are messages again, if the app says so: minutes since midnight, and the day of the week from Sunday as 0. */
+  until?: readonly [minutes: number, day: number | null] | null
+  /** How many of your messages are waiting while Claude works. */
+  queued?: number
   /** What it is about, by the name of a team, or `none` where a costume would be wrong. */
   topic: string | null
 }
-export type Wishes = { outfit: Everyone; topics: boolean; topicsOver?: boolean; minis: boolean; company: boolean }
+export type Wishes = { outfit: Everyone; topics: boolean; topicsOver?: boolean; minis: boolean; company: boolean; moves?: Chosen; dials?: Dials; isTwelve?: boolean; isRoom?: boolean }
 type Mini = { id: number; step: number; since: number; until?: number }
 
 /** Milliseconds. A mini stays at least this long, so that a quick step is still seen, and they leave one after the other. */
@@ -40,6 +50,18 @@ const HICCUP = 1500
 const CUTS_IN = 2500
 /** How long an outfit for a topic is kept on after the answer. */
 const DRESSED_FOR = 90_000
+/** With a time that has only just gone by, it is that one and not the same tomorrow. */
+const JUST_GONE = 10 * 60_000
+const A_DAY = 86_400_000
+/** The next moment at which a clock on the wall says that. */
+export const momentOf = ([minutes, day]: readonly [number, number | null], now: number): number => {
+  const at = new Date(now)
+  at.setHours(0, minutes, 0, 0)
+  if (day !== null) at.setDate(at.getDate() + ((day - at.getDay() + 7) % 7))
+  if (at.getTime() < now - JUST_GONE) at.setDate(at.getDate() + (day === null ? 1 : 7))
+
+  return at.getTime()
+}
 /** Late in the evening, and after this long without an answer, he waits in his pyjamas. */
 const READY_FOR_BED = 120_000
 const PYJAMAS: Everyone = { ...NOBODY, him: { clothes: 'pyjamas' } }
@@ -48,7 +70,7 @@ const isWork = (kind: Kind): boolean => kind !== 'think' && kind !== 'reply' && 
 export class Brain {
   private act: Act = 'idle'
   private task: OwnWork | null = null
-  private computer = Math.floor(Math.random() * COMPUTERS)
+  private computer = -1
   private born = 0
   private isAtDesk = false
   private turn = 0
@@ -67,6 +89,18 @@ export class Brain {
   private shown = 0
   private past = 0
   private cut: { id: number; how: Cut }[] = []
+  /** Which way he uses the mouse, what silly thing he does in this think, and what he does while there are no messages left. */
+  private mouse: number | undefined
+  private silly: number | undefined
+  private spent: Spent | undefined
+  private lastSpent?: string
+  private isRested = false
+  /** How often you wrote while he was at work, and how often a step went wrong, and how many were waiting when he last looked. */
+  private written = 0
+  private mishaps = 0
+  private queued = 0
+  private failed = 0
+  private failedPast = 0
   private lastAll = 0
   private topic: string | null = null
   private topicUntil = 0
@@ -77,9 +111,12 @@ export class Brain {
   }
 
   /** Works out what he does now. Called a few times a second, since some of it only takes time to pass. */
-  now(at: number, isOnline: boolean, wishes: Wishes, isLate = false): { doing: Doing; everyone: Everyone; isAsking: boolean } {
+  now(at: number, isOnline: boolean, wishes: Wishes, isLate = false, clock = Date.now()): { doing: Doing; everyone: Everyone; isAsking: boolean } {
     const { news } = this
-    if (news.turn && (!this.isInTurn || news.n !== this.turn)) this.start(at)
+    const { moves = {}, dials = {} } = wishes
+    if (this.computer === -1) this.sitDown(moves)
+    const before = this.act
+    if (news.turn && (!this.isInTurn || news.n !== this.turn)) this.start(at, moves)
     else if (!news.turn && this.isInTurn) this.end(at, isOnline)
     if (isOnline) delete this.offlineSince
     else this.offlineSince ??= at
@@ -90,11 +127,19 @@ export class Brain {
       if (isScreenAct(this.act)) {
         this.isAtDesk = true
         if (this.act !== 'team' && this.act !== 'stuck') this.task = this.act
+        if (this.act === 'mouse' && before !== 'mouse') this.mouse = pickPlace(MOUSE, moves, MOUSE.turns[this.mouse ?? -1]?.id)
       }
+      // For each think anew, and only if he gets round to it.
+      if (this.act === 'think' || this.act === 'ponder') {
+        if (before !== this.act) this.silly = maybeSilly(sillyChance(dials), this.act, undefined, moves)
+      } else delete this.silly
       if (news.topic !== null) this.topic = news.topic
       this.topicUntil = at + DRESSED_FOR
-    } else if (news.trouble === 'limit') this.act = 'spent'
+    } else if (news.trouble === 'limit' && !this.isOver(clock)) this.act = 'spent'
     else if (this.act === 'spent') this.act = 'idle'
+    if (news.trouble !== 'limit') this.isRested = false
+    this.rest(clock, this.isAtDesk && (isScreenAct(before) || before === 'think' || before === 'pause' || before === 'lost'), wishes)
+    this.notice()
     this.count(at, wishes)
 
     // What was picked for him stays on, unless he may change out of it for a while.
@@ -112,6 +157,11 @@ export class Brain {
         born: this.born,
         ...(this.cut.length > 0 && { cut: this.cut }),
         ...(this.hasTidied && { isCompacted: this.news.trouble === null }),
+        ...(this.mouse !== undefined && { mouse: this.mouse }),
+        ...(this.silly !== undefined && { silly: this.silly }),
+        ...(this.spent !== undefined && { spent: this.spent }),
+        written: this.written,
+        mishaps: this.mishaps,
       },
       everyone: crew === undefined ? (isSleepy && isBare ? PYJAMAS : wishes.outfit) : { him: crew.him, minis: crew.minis },
       // Claude can't go on until you have answered, so he comes out to you.
@@ -135,15 +185,53 @@ export class Brain {
     return act
   }
 
-  private start(at: number): void {
+  /** One of the computers, and another one than the last. */
+  private sitDown(moves: Chosen): void {
+    this.computer = pickPlace(COMPUTER, moves, COMPUTER.turns[this.computer]?.id) ?? 0
+  }
+
+  /** Whether the time has come at which there are messages again. What the app said about it may still be there to read. */
+  private isOver(clock: number): boolean {
+    if (this.spent?.until !== undefined && clock >= this.spent.until) this.isRested = true
+
+    return this.isRested
+  }
+
+  /** Out of messages he does one thing until there are some again, and has a clock if it is known when. */
+  private rest(clock: number, isAtDesk: boolean, { moves = {}, isTwelve = false, isRoom = true }: Wishes): void {
+    if (this.act !== 'spent') return void delete this.spent
+    if (this.spent === undefined) {
+      const how = pick(SPENT, moves, this.lastSpent, ({ id }) => id !== 'bar' || isRoom)?.id ?? 'nightcap'
+      this.lastSpent = how
+      this.spent = { how, isAtDesk, from: clock, ...(isTwelve && { isTwelve: true }) }
+    }
+    const { until } = this.news
+    const { until: known, ...others } = this.spent
+    const next = until ? momentOf(until, clock) : undefined
+    // The app may leave the time out for a moment as it draws that anew.
+    if (next !== undefined && next !== known) this.spent = { ...others, until: next }
+  }
+
+  /** Counts what you wrote while he was at work, and what went wrong. */
+  private notice(): void {
+    const { queued = 0, fails = 0, past = 0 } = this.news
+    if (queued > this.queued && this.isInTurn) this.written += 1
+    this.queued = queued
+    if (past !== this.failedPast) [this.failedPast, this.failed] = [past, 0]
+    if (fails > this.failed && this.isInTurn) this.mishaps += 1
+    this.failed = Math.max(this.failed, fails)
+  }
+
+  private start(at: number, moves: Chosen): void {
     const isSameJob = this.isAtDesk && this.wasCutShort && at - this.endedAt < CUTS_IN
     if (!isSameJob) {
       this.isAtDesk = false
-      this.computer = (this.computer + 1 + Math.floor(Math.random() * (COMPUTERS - 1))) % COMPUTERS
+      this.sitDown(moves)
+      delete this.mouse
     }
     this.isInTurn = true
     this.turn = this.news.n
-    this.next = this.shown = this.past = 0
+    this.next = this.shown = this.past = this.failed = this.failedPast = 0
     this.topic = null
     this.hasTidied = false
     this.minis.forEach(mini => (mini.until ??= at))

@@ -68,15 +68,20 @@ Then **restart the laptop once**, because logging out isn't enough. No sudo and 
 <tr>
 <td align="center"><img src="docs/done.gif" alt="Clawd leaves his desk, hops and smiles"><br><b>Finished</b><br>Two small hops</td>
 <td align="center"><img src="docs/offline.gif" alt="A signal on the screen never gets through"><br><b>No connection</b><br>He keeps trying</td>
-<td align="center"><img src="docs/limit.gif" alt="Clawd in a nightcap sips cocoa"><br><b>Out of messages</b><br>Nightcap and cocoa</td>
+<td align="center"><img src="docs/limit.gif" alt="Clawd is asleep on his keyboard, which fills the screen with the letter z, beside a clock"><br><b>Out of messages</b><br>He dozes off, beside a clock that says when they're back</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/waiting.gif" alt="Clawd puts his laptop away, turns to you and waves"><br><b>Claude needs your answer</b><br>He puts the computer away and waves at you</td>
+<td align="center"><img src="docs/mouse.gif" alt="Clawd stands on a keyboard while a large pointer clicks through windows"><br><b>Using your computer</b><br>A pointer, clicking through windows</td>
+<td align="center"><img src="docs/wince.gif" alt="A line on the screen turns red and Clawd shuts his eyes"><br><b>A step fails</b><br>A red line, and he winces</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/queued.gif" alt="A page comes up beside Clawd while he works"><br><b>You queue a message</b><br>A page comes up beside him, and he looks</td>
 <td colspan="2"></td>
 </tr>
 </table>
 
-Each answer gets one of five computers at random, and he keeps it until the work is over.
+Each answer gets one of five computers at random, and he keeps it until the work is over. In a long think he sometimes gets silly: he juggles the three dots of his thought, gets tangled in it, or gets rained on.
 
 ## The minis
 
@@ -120,9 +125,9 @@ With the sidebar open there are two message boxes. He stands on the one you type
 
 ![Clawd and his minis become a cricket match, programmers and cooks](docs/topics.gif)
 
-Ask for the cricket score and the match is on, with him as the umpire. Ask about a biryani and the kitchen crew turns up. He knows **26 subjects** by more than 1,700 words, and goes by the line Claude is on. When that line gives nothing away, he goes by the chat's title.
+Ask for the cricket score and the match is on, with him as the umpire. Ask about a biryani and the kitchen crew turns up. He knows **29 subjects** by more than 1,800 words, and goes by the line Claude is on. When that line gives nothing away, he goes by the chat's title.
 
-These teams are new, put together from samyin999's own hats and clothes:
+These seven teams are new, put together from samyin999's own hats and clothes:
 
 ![The seven new teams: cricket match, gym, the band, programmers, on holiday, exam week and festival](docs/teams.png)
 
@@ -130,15 +135,45 @@ Two switches in his settings decide how far it goes:
 
 | Dress for the subject | Even over what you picked | What he wears |
 | --- | --- | --- |
-| on | off | What you picked. Without a pick, he dresses for the subject. This is how he starts |
-| on | **on** | What you picked, until a subject comes up. 90 seconds after the answer he is back in your outfit |
-| off | | Only what you picked |
+| on | off | What is scheduled or picked. With neither, he dresses for the subject. This is how he starts |
+| on | **on** | The same, until a subject comes up. 90 seconds after the answer he is back in your outfit |
+| off | | Only what is scheduled or picked |
+
+## Costumes by the clock
+
+Suits from nine to six, pyjamas at night, and party hats on 31 December. Say what they wear and when, and he changes by himself.
+
+<p align="center"><img src="docs/schedule.png" width="520" alt="The schedule: Serious Business on weekdays, Sleepover at night, New Year on 31 December to 1 January, and the order in which it all counts"></p>
+
+When several things apply, he goes down this list and puts on the first one:
+
+1. **The subject of the chat**, but only while *Even over what you picked* is on
+2. **What you put on him by hand during a scheduled time**, until that time is over
+3. **What is scheduled.** Dates come before times of day, and one higher up in the list before one below it
+4. **What you picked** in the wardrobe
+5. **The subject of the chat**, or pyjamas late at night
+
+## Make your own costume
+
+<p align="center"><img src="docs/yours.png" width="520" alt="The wardrobe's page for your own costumes, with a beekeeper, a gardener and a garden party"></p>
+
+A costume is a small file with a drawing in it, and Claude can write one for you. In the wardrobe, open **Yours**.
+
+1. Press **Copy what to tell Claude** and paste it into a new chat. Add what you'd like, such as *a beekeeper with a net*.
+2. Copy the block that Claude writes.
+3. Press **Paste** in the wardrobe. It hangs there, and one click puts it on.
+
+Already have a file? **Add a costume** takes it. It's the same format as in samyin999's original, so costumes made for that fit here too. He only reads the drawing out of a file: nothing in it is ever run, and when something is wrong with it he says what.
 
 ## Left, centre or right
 
 ![Clawd hops from the right end of the message box to its centre, works there with minis on both sides, then hops to the left end and back](docs/places.gif)
 
-He stands wherever you like on the message box. Pick a place in his settings and he hops over.
+He stands wherever you like on the message box. Pick a place in his settings and he hops over, or pick **him** up:
+
+![A hand lifts Clawd off the message box. He dangles, his legs swing, and he drops on the left, in the centre and on the right](docs/held.gif)
+
+Hold the mouse button on him and drag. He dangles until you let go, and lands on whichever of the three places is nearest.
 
 - **Right**, at the end by the microphone. This is how he starts.
 - **Centre**, exactly in the middle, with minis on both sides of him. When Chat's round scroll arrow comes up there, he steps aside for it and comes back once it's gone. In a new chat he stands beside the greeting until you've sent something.
@@ -156,19 +191,25 @@ New lines, pictures, files, a queued message, forty empty lines, a wider window,
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/idle.gif" alt="A butterfly visits Clawd"><br><b>Waiting for you</b><br>One of 24 small idles</td>
+<td align="center" width="33%"><img src="docs/idle.gif" alt="A butterfly visits Clawd"><br><b>Waiting for you</b><br>One of 27 small idles</td>
 <td align="center" width="33%"><img src="docs/asleep.gif" alt="Clawd sleeps standing up"><br><b>Five quiet minutes</b><br>He falls asleep. Late at night he puts on pyjamas first</td>
 <td align="center" width="33%"><img src="docs/click.gif" alt="Clawd is clicked, smiles and waves"><br><b>You click him</b><br>A smile and a wave. The minis do it too</td>
 </tr>
 </table>
 
 <details>
-<summary><b>See all 24 idles</b></summary>
+<summary><b>See his idles</b></summary>
 <br>
 
-![All 24 idles, each with its name](docs/idles.gif)
+![25 of his idles, each with its name](docs/idles.gif)
 
-<sub>Picture by samyin999, from busy-clawd.</sub>
+Two of them need room to walk:
+
+![Clawd puts on a fedora, one white glove and shiny shoes, moonwalks away and back, and strikes a pose](docs/moonwalk.gif)
+
+![Clawd trips over nothing, falls flat on his face, gets up, looks round to see who saw, and whistles his way home](docs/trip.gif)
+
+<sub>Pictures by samyin999, from busy-clawd. The moonwalk and the trip are by [sgvirtzman-ux](https://github.com/sgvirtzman-ux/busy-clawd).</sub>
 
 </details>
 
@@ -182,6 +223,14 @@ New lines, pictures, files, a queued message, forty empty lines, a wider window,
 
 </details>
 
+## You choose his moves
+
+<p align="center"><img src="docs/moves.png" width="520" alt="The page with his moves: how often idles come, how often he gets silly, when he falls asleep, and a card with a tick for every idle"></p>
+
+Every idle, arrival, computer and silly think has a card. Point at one and it plays. Untick what you don't want to see again.
+
+You also say **how often** idles come, from every 20 seconds to never, how often he gets silly, and when he falls asleep.
+
 ## The wardrobe
 
 ![Clawd and his five minis change from pirates into astronauts, wizards, a football team, Halloween and cooks](docs/wardrobe.gif)
@@ -191,12 +240,14 @@ New lines, pictures, files, a queued message, forty empty lines, a wider window,
 <p align="center"><img src="docs/wardrobe.png" width="480" alt="The wardrobe window: Clawd and his minis stand as pirates on a small theatre stage with a red curtain, over tabs and cards with teams to pick from"></p>
 
 - **The stage** shows all six. Click one of them and the light is on whoever you're dressing. They duck behind the message box, change, and come up smiling.
-- **Teams** dress all six of them at once. There are 26, and a badge says which one is on, and on whom.
+- **Teams** dress all six of them at once. There are 30, and a badge says which one is on, and on whom.
 - **Sets** are one team member's whole outfit, for whoever you pick at the top.
-- **Hats, clothes and accessories:** about 120 of them, for him or for any mini.
+- **Hats, clothes and accessories:** about 150 of them, for him or for any mini.
 - **Favourites:** put a look together, press the star on the message box, and it's one click away.
+- **Yours** has the costumes you made.
 - **Surprise me** dresses all six in things that go together.
 - **Search:** just start typing, or press Ctrl+F. **Undo** brings back what you took off.
+- **Schedule** and **Moves** are pages of their own, as above.
 - **Settings** have his place and his size, shown on a piece of Chat, the two switches for dressing up, whether the minis help or keep him company, and a button that hides him for an hour.
 
 <p align="center"><img src="docs/settings.png" width="480" alt="The settings: his place and his size on a small message box, his clothes and the minis"></p>
@@ -251,16 +302,16 @@ In a chat with 20 messages it's as low as it was: about 10% while Claude writes,
 
 ## Privacy
 
-He sees **what kind** of thing Claude is doing. To find that out, `watch.py` reads the Claude window as a screen reader does, compares what it sees with `rules.json` in memory, and lets it go. To dress for the subject he also compares the line Claude is on and the chat's title with his word list, and keeps only the name of the subject, like *kitchen*. Switch **Dress for the subject** off and he never looks at the title. `watch.py` passes on places, kinds and numbers, never words. Nothing you or Claude write is saved, and he uses no network.
+He sees **what kind** of thing Claude is doing. To find that out, `watch.py` reads the Claude window as a screen reader does, compares what it sees with `rules.json` in memory, and lets it go. To dress for the subject he also compares the line Claude is on and the chat's title with his word list, and keeps only the name of the subject, like *kitchen*. From the bar with your queued messages he takes how many there are, and from the notice about your limit the time it ends. Switch **Dress for the subject** off and he never looks at the title. `watch.py` passes on places, kinds and numbers, never words. Nothing you or Claude write is saved, and he uses no network.
 
 <details>
 <summary><b>Exactly what he changes and keeps</b></summary>
 
 - `install.sh` adds one extension for your user, `clawd-chat@itsashiish`, and turns on one GNOME setting, `toolkit-accessibility`. `uninstall.sh` puts both back. From a terminal it also adds the Clawd app to your apps, if the .deb hasn't.
 - The .deb puts its files in `/usr/share/clawd-ubuntu` and adds the Clawd app. It changes nothing else until you click **Put Clawd on**, which runs `install.sh`.
-- `~/.config/clawd-chat/` keeps your outfits, favourites and switches, how the setting was before, and the previous version of him after an update.
+- `~/.config/clawd-chat/` keeps your outfits, favourites, schedule, moves and switches, your own costumes in `costumes/`, how the setting was before, and the previous version of him after an update.
 - `~/.cache/clawd-chat-arrival` keeps the number of the way he last turned up, and `~/.cache/clawd-chat-hello` that he has said hello once.
-- `uninstall.sh` leaves your outfits. `uninstall.sh --all` takes them too.
+- `uninstall.sh` leaves your outfits and your own costumes. `uninstall.sh --all` takes them too.
 
 </details>
 
@@ -297,18 +348,25 @@ bash install.sh        # puts your copy on the message box
 | File | What's in it |
 |---|---|
 | `extension/watch.py` | finds the message box and what kind of thing Claude is doing |
-| `extension/rules.json` | every word he goes by, and the 26 subjects |
+| `extension/rules.json` | every word he goes by, and the 29 subjects |
 | `extension/main.js` | paints him on Claude's window and hears clicks |
 | `extension/extension.js` | loads the newest version of him |
 | `extension/wardrobe.js` | the wardrobe and the settings, in one window |
+| `extension/schedule.js`, `moves.js`, `costumes.js` | the pages for the schedule, his moves and your own costumes |
+| `extension/parts.js` | small pieces that all the pages are made of |
+| `extension/make-a-costume.md` | what **Copy what to tell Claude** copies |
 | `extension/stage.js` | the little stage in his windows |
-| `extension/settings.js` | keeps outfits, favourites and switches |
+| `extension/settings.js` | keeps all you chose, and reads your own costumes |
 | `extension/check.py` | writes the check file |
 | `extension/clawd.js` | built from `src/` and `busy-clawd/`, not edited by hand |
 | `package/` | the Clawd app, and `build-deb.sh`, which makes the .deb |
 | `src/brain.ts` | what he makes of what Claude does |
 | `src/crews.ts` | the seven new teams, made from the original's pieces |
 | `src/engine.ts` | runs the original drawing and movement |
+| `src/held.ts` | how he hangs and lands when you pick him up |
+| `src/plans.ts` | the schedule, by the original's rules |
+| `src/moves.ts` | his moves, their little pictures, and how often they come |
+| `src/own.ts` | hangs up your own costumes, checked as the original does |
 | `src/stand.ts` | where he and his minis stand on the message box |
 | `src/figures.ts` | the wardrobe's pictures, taken over from the original |
 | `busy-clawd/` | samyin999's own files, unchanged |
@@ -319,7 +377,9 @@ The GIFs here are drawn by the same code that runs on your desktop, on a drawn m
 
 ## Thanks
 
-To **[samyin999](https://github.com/samyin999)** for [busy-clawd](https://github.com/samyin999/busy-clawd). Every hop, hat and nap in here is their work, and Clawd is a joy to have around because of it.
+To **[samyin999](https://github.com/samyin999)** for [busy-clawd](https://github.com/samyin999/busy-clawd). Every hop, hat and nap in here is their work, and Clawd is a joy to have around because of it. The schedule, the format for costumes and most of what is new in 0.6 come from their version 2.6 as well.
+
+To **[sgvirtzman-ux](https://github.com/sgvirtzman-ux/busy-clawd)** for the moonwalk and the trip.
 
 ## Licence
 

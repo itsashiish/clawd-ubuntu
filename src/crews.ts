@@ -85,4 +85,5 @@ const MORE: Record<string, Crew> = {
     ],
   },
 }
-export const CREWS: Record<string, Crew> = { ...ORIGINAL, ...MORE }
+/** They stand in the original's own list, where those that people make themselves are put as well. */
+export const CREWS: Record<string, Crew> = Object.assign(ORIGINAL, MORE)

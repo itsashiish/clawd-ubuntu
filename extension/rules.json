@@ -59,6 +59,7 @@
       ["compact", "^(compacting|tidying( up)?|condensing|summari[sz]ing) (our|your|the|this|earlier|older) (conversation|chat|messages|discussion)"],
       ["wait", "^(waiting (for|on) (you|your)\\b|(needs?|asking for|awaiting) your\\b|asking you\\b|needs you\\b)"],
       ["think", "^(thinking|working (it|this|that|things) out|mulling|figuring|considering|planning|getting (ready|started|going|set)|starting|warming up|waiting|catching up|taking (a look|stock)|deciding|weighing|sorting (it|this|things) out|pondering)\\b"],
+      ["mouse", "^((us|control+)(ing|ed) (your|the|my|this|a) (computer|desktop|laptop|screen|mouse|keyboard|cursor)|(taking|took) (a|an|another|the)? ?screen ?shots?|look(ing|ed) at your (screen|desktop)|mov(ing|ed) (the|your) (mouse|cursor|pointer)|(pressing|pressed) (a |the |some )?keys?\\b|(opening|opened) (an? )?apps? on your (computer|desktop|laptop))"],
       ["tasks", "^(working on (your |the |\\d+ |some |a few |several )?(tasks|things|projects)|handling (your|the|\\d+) (tasks|things)|juggling|running (your|\\d+) tasks|checking (in )?on (your|the) tasks)\\b"],
       ["read", "^(read(ing)?\\b|remembering|recalling|checking|looking (at|through|over|into|in)|going (through|over)|opening|reviewing|search(ing)? (your|my|through|past|memory|mail|e-?mail|slack|drive|files?|notes))"],
       ["web", "^(search(ing)?|browsing|looking .{0,20}up|googling|visiting|fetching|clicking)\\b"],
@@ -83,6 +84,7 @@
   "steps": [
     ["compact", "^(compact(ing|ed)|tidy(ing)?( up)?|condens(ing|ed)|summari[sz]ing) (our|your|the|this|earlier|older) (conversation|chat|messages|discussion)"],
     ["wait", "^(waiting (for|on) (you|your)\\b|(needs?|awaiting|asking for) your (ok|okay|approval|permission|answer|input|go-ahead)|asking (you|for (your )?permission)\\b)"],
+    ["mouse", "^((us|control+)(ing|ed) (your|the|my|this|a) (computer|desktop|laptop|screen|mouse|keyboard|cursor)|(taking|took) (a|an|another|the)? ?screen ?shots?|look(ing|ed) at your (screen|desktop)|mov(ing|ed) (the|your) (mouse|cursor|pointer)|(pressing|pressed) (a |the |some )?keys?\\b|(opening|opened) (an? )?apps? on your (computer|desktop|laptop))"],
     ["research", "^(research(ing|ed)?\\b|(starting|started|launching|launched|planning|planned|conducting|conducted) (the |your |a )?(deep )?research|gather(ing|ed) sources|investigat(ing|ed)|\\d+ sources)"],
     ["read", "^(search(ing|ed) (your|my|through|in|past|previous|project|the project|the file|files?|docs?|documents?|drive|google drive|gmail|e-?mails?|calendar|slack|notion|memory|knowledge|tools|available|conversations?|chats?)|(read|view|review|scan|open|load|extract|list|check|inspect|retriev|recall|remember|analy[sz]|summari[sz]|skimm?|pars|import|examin)(ing|ed|e|es)?\\b|look(ing|ed) (at|through|in|into|over)|found\\b|relevant (chats|files)|got\\b|getting\\b)"],
     ["web", "^(us(ing|ed) (the |your |a )?(browser|chrome)|download(ing|ed)|search(ing|ed)|brows(ing|ed)|fetch(ing|ed)|visit(ing|ed)|navigat(ing|ed)|look(ing|ed) up|crawl(ing|ed)|google|web search|click(ing|ed)|scroll(ing|ed))\\b"],
@@ -91,6 +93,11 @@
     ["reply", "^(writ(ing)\\b|respond(ing|ed)|compos(ing|ed)|draft(ing|ed)|typing|answer(ing|ed)|finali[sz](ing|ed))"],
     ["think", "^(show (thinking|thought)|[a-z][a-z'-]+(ing|ed|ought)\\b)"]
   ],
+
+  "again": {
+    "_about": "When there are messages again, if the notice about the limit says so, such as: resets at 5 PM, until Thursday 9:30 AM, or available again Jan 2 at 14:00. Only the time is taken from it.",
+    "when": "\\b(?:until|resets?|again|available|back|try after)\\b(?: again)?(?:,)?(?: (?:at|on|by|from))?(?: (?:(?P<day>sun|mon|tue|wed|thu|fri|sat|today|tomorrow)[a-z]*|(?P<month>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? (?P<date>\\d{1,2})(?:st|nd|rd|th)?),?)?(?: at)? (?:(?P<h>\\d{1,2})(?:[:.](?P<m>\\d\\d))? ?(?P<half>[ap])\\.? ?m\\b|(?P<h24>\\d{1,2}):(?P<m24>\\d\\d))"
+  },
 
   "trouble": [
     ["limit", "(out of (free )?(messages|usage)|(usage|message|session|weekly|hourly|plan|5-hour) limit (reached|hit)|(reached|hit) your .{0,30}limit|limit reached|limit will reset)"],
@@ -202,7 +209,7 @@
           "voyager"
         ]
       },
-      "site": {
+      "builders": {
         "sure": [
           "architect", "architects", "architecture of a house", "blueprint", "blueprints", "brick", "bricklay*", "bricks", "bulldozer", "carpent*",
           "cement", "civil engineer*", "concrete", "construction", "contractor", "contractors", "crane operator", "demolition", "drywall", "excavator",
@@ -389,18 +396,27 @@
           "islands", "parrot", "port city", "sail", "sand", "sea", "ship", "ships", "wave", "waves"
         ]
       },
-      "gentlemen": {
+      "business": {
         "sure": [
-          "black tie", "boardroom", "business plan", "cover letter", "cufflinks", "dividend", "dividends", "dress code", "etiquette", "fixed deposit",
-          "groom", "income tax", "interview preparation", "interview question", "interview questions", "investing", "investment", "investments", "investor", "investors",
-          "ipo", "itr filing", "james bond", "job interview", "mutual fund", "mutual funds", "negotiat*", "nifty", "notice period", "offer letter",
-          "peaky blinders", "portfolio allocation", "resignation letter", "retirement plan*", "salary negotiation", "sensex", "share market", "sherlock", "sherlock holmes", "sip investment",
-          "stock market", "tailored suit", "tax return", "three-piece suit", "tuxedo", "wedding", "weddings"
+          "annual general meeting", "board meeting", "board of directors", "boardroom", "business plan", "business suit", "corporate merger", "cover letter", "dividend", "dividends",
+          "fixed deposit", "income tax", "interview preparation", "interview question", "interview questions", "investing", "investment", "investments", "investor", "investor pitch",
+          "investors", "ipo", "itr filing", "job interview", "mergers and acquisitions", "mutual fund", "mutual funds", "negotiat*", "nifty", "notice period",
+          "offer letter", "office politics", "performance appraisal", "performance review", "pitch deck", "portfolio allocation", "quarterly results", "resignation letter", "retirement plan*", "salary negotiation",
+          "sensex", "share market", "shareholder meeting", "sip investment", "stock market", "tax return", "term sheet"
         ],
         "maybe": [
-          "bank", "budget", "business", "career", "contract", "cv", "finance", "financial", "formal", "interview",
-          "invest", "job", "manager", "meeting", "money", "office", "resume", "salary", "shares", "stocks",
-          "suit", "suits", "tax"
+          "bank", "budget", "business", "career", "contract", "corporate", "cv", "finance", "financial", "interview",
+          "invest", "job", "manager", "meeting", "merger", "money", "office", "quarterly", "resume", "salary",
+          "shareholder*", "shares", "stakeholder*", "stocks", "tax"
+        ]
+      },
+      "gentlemen": {
+        "sure": [
+          "black tie", "cufflinks", "dress code", "etiquette", "groom", "james bond", "peaky blinders", "sherlock", "sherlock holmes", "tailored suit",
+          "three-piece suit", "tuxedo", "wedding", "weddings"
+        ],
+        "maybe": [
+          "formal", "suit", "suits"
         ]
       },
       "cricket": {
@@ -492,17 +508,34 @@
           "study", "studying", "teacher", "test", "tutor", "university"
         ]
       },
+      "newYear": {
+        "sure": [
+          "countdown party", "happy new year", "new year", "new year resolution*", "new year's", "new year's day", "new year's eve", "new year's resolution*", "new years", "nye",
+          "ring in the new year"
+        ],
+        "maybe": [
+          "31 december", "31st december", "confetti", "countdown", "december 31", "resolutions", "sparklers"
+        ]
+      },
       "diwali": {
         "sure": [
           "baisakhi", "bhai dooj", "bhaubeej", "chakli", "choti diwali", "dahi handi", "dandiya", "deepavali", "dhanteras", "diwali",
           "diya", "diyas", "durga puja", "dussehra", "eid", "faral", "firecracker", "firecrackers", "fireworks", "ganesh chaturthi",
           "ganeshotsav", "ganpati", "garba", "govardhan puja", "gudi padwa", "holi", "iftar", "janmashtami", "karanji", "karwa chauth",
-          "lakshmi puja", "laxmi puja", "makar sankranti", "mehendi", "navratri", "new year's eve", "onam", "pongal", "rakhi", "raksha bandhan",
-          "ramadan", "rangoli", "rangolis", "sangeet"
+          "lakshmi puja", "laxmi puja", "makar sankranti", "mehendi", "navratri", "onam", "pongal", "rakhi", "raksha bandhan", "ramadan",
+          "rangoli", "rangolis", "sangeet"
         ],
         "maybe": [
           "celebrat*", "decoration", "decorations", "family", "festival", "festivals", "kurta", "lamp", "lamps", "lantern",
           "lanterns", "lehenga", "lights", "mithai", "pooja", "puja", "saree", "sweets", "temple"
+        ]
+      },
+      "sleepover": {
+        "sure": [
+          "blanket fort", "onesie", "onesies", "pajama party", "pillow fight", "pillow fort", "pyjama party", "sleepover", "sleepovers", "slumber party"
+        ],
+        "maybe": [
+          "bedtime", "duvet", "midnight snack*", "pajamas", "pillow", "pyjamas", "teddy bear", "teddy bears"
         ]
       }
     }

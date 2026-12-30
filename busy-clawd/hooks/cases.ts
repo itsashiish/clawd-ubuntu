@@ -1,13 +1,18 @@
 import type { Shell } from '../types'
+import type { JobKind } from './aside'
+import { DOWN } from './cells'
+import { nightcapOn } from './costumes'
+import { BESIDE_HIM, lettingGo } from './held'
 import { during, him, isIn, mug } from './idles'
-import { ownHat } from './minis'
+import { miniLegs, ownHat } from './minis'
 import type { Worn } from './minis'
-import { BLUE, body, CLAY, clicked, drawnBy, dressed, ease, edge, eyes, GOLD, GRAY, HAND, hand, INK, LINE, paint, PALE, PAPER, pick, put, r, RED, stub, times } from './pixels'
+import { BLUE, body, CLAY, clicked, drawnBy, dressed, ease, eyes, GOLD, GRAY, HAND, half, hand, INK, LINE, miniEyes, paint, PALE, PAPER, pick, put, r, RED, stub, times, within } from './pixels'
 import type { Look, Part } from './pixels'
 
 /**
- * The times something is out of the ordinary: he can't get through to Claude, the usage has run out, a helper's work
- * comes to nothing, a command still runs after he has left his desk, and the conversation is being compacted.
+ * The times something is out of the ordinary: he can't get through to Claude, Claude's safeguards stop a response, the usage has
+ * run out, a helper's work comes to nothing, a command still runs after he has left his desk, and the conversation is being
+ * compacted.
  */
 
 const BLACK = '#0c0c0c'
@@ -79,6 +84,80 @@ export const trying = (t: number, screen: number, leaving: number): { lean: numb
   look: screen >= THROUGH + 8 ? 'happy' : 'open',
 })
 
+// ---- Claude's safeguards stopped it ----
+
+/** When the shield has landed, in tenths of a second, for how long it still gives, and from when on nothing moves any more. */
+const [THUD, GIVES] = [2.2, 2.4] as const
+const STANDS = 9
+/** A glint goes across it, for so long: once it stands there, and then once a minute, as it may stand there for hours. */
+const [GLINTS, AGAIN, GLINT] = [30, 600, 7] as const
+const glintAt = (t: number): number => (t - GLINTS) % AGAIN
+/** Whether anything about it moves. For most of the time nothing does. */
+export const isShieldMoving = (t: number): boolean => t < STANDS || (t >= GLINTS && glintAt(t) <= GLINT)
+/** The moment to have it at if it was there already, as he is drawn anew. */
+export const SHIELD_IS_UP = 10
+
+const [STEEL, SHINE] = ['#5b7487', '#7b93a5'] as const
+/** How wide it is so far down, both from 0 to 1: straight sides, and from there on round to a point. */
+const widthAt = (down: number): number => (down < 0.42 ? 1 : 1 - ((down - 0.42) / 0.58) ** 2.3)
+/** One plain shield with its top in the middle at `cx`, in halves of his pixels. What there is of each row is `cut` to what a glint takes in. */
+const plate = (cx: number, top: number, wide: number, high: number, color: string, cut?: (y: number) => readonly [number, number]): void => {
+  let last: readonly [from: number, to: number, y: number] | undefined
+  const lay = (y: number): void => last && put(last[0], last[2], last[1] - last[0], y - last[2], color)
+  for (let y = 0; y <= high; y += 0.5) {
+    const side = y < high ? half((wide / 2) * widthAt((y + 0.25) / high)) : 0
+    const [from, to] = cut === undefined ? [cx - side, cx + side] : [Math.max(cx - side, cut(y)[0]), Math.min(cx + side, cut(y)[1])]
+    if (last !== undefined && last[0] === from && last[1] === to) continue
+    lay(top + y)
+    last = from < to ? [from, to, top + y] : undefined
+  }
+}
+/** In a terminal, how far in from either side it is, a row of dots at a time: of two colors in a character there is one left for it, so it has no rim. */
+const [ROWS, COARSEST_ROWS] = [[0, 0, 0, 0, 0, 0, 2, 2, 4, 4, 6, 10], [0, 0, 0, 2, 4, 8]] as const
+const coarseEmblem = (cx: number, y: number, h: number): void => {
+  const [left, top] = [Math.round((cx - 12 + paint.origin) / 4) * 4 - paint.origin, Math.ceil(y / DOWN) * DOWN]
+  const [rows, tall] = paint.isCoarsest ? [COARSEST_ROWS, 4] : [ROWS, 2]
+  // On a low screen its sides are shorter, and its point is still there.
+  const fit = rows.slice(Math.max(0, rows.length - Math.round((y + h - top) / tall)))
+  fit.forEach((by, i) => r(left + by, top + i * tall, 24 - 2 * by, tall, STEEL))
+}
+const emblem = (cx: number, top: number, high: number, glint: number | undefined): void => {
+  const wide = 2 * Math.round(high * 0.55)
+  plate(cx, top, wide, high, PALE)
+  plate(cx, top + 2, wide - 4, high - 4.5, STEEL)
+  if (glint === undefined) return
+  const at = cx - wide + 2 * wide * (glint / GLINT)
+  plate(cx, top + 2, wide - 4, high - 4.5, SHINE, y => [half(at - y / 2), half(at - y / 2) + 3.5])
+}
+/**
+ * A shield as large as his screen. It comes down over `behind`, what he had there, and once he is `leaving`, from 0 to 1, it goes back up
+ * the way it came.
+ */
+export const shield = (x: number, y: number, w: number, h: number, t: number, leaving: number, behind: () => void): void => {
+  const there = Math.min(1, t / THUD) ** 2 * (1 - leaving ** 2)
+  if (there < 1) behind()
+  // In a terminal it goes by whole rows.
+  const step = paint.isCoarse ? DOWN : 1
+  const up = Math.round((h * (1 - there)) / step) * step
+  const low = up === 0 ? y + h : Math.round((y + h - up) / step) * step
+  const gives = t > THUD && t < THUD + GIVES ? Math.sin(((t - THUD) / GIVES) * Math.PI) : 0
+  within(x, y, x + w, low, () => {
+    r(x, y, w, h, INK)
+    if (paint.isCoarse) coarseEmblem(x + w / 2, y - up, h)
+    else emblem(x + w / 2, y + 1 - up - half(gives), h - 2, t >= GLINTS && glintAt(t) <= GLINT ? glintAt(t) : undefined)
+  })
+}
+/**
+ * How he sits there. It gives him a start, small as it is: he shuts his eyes, leans back and has his hands up off the keys. Then they are back on them, and
+ * he only looks at it.
+ */
+export const facing = (t: number, leaving: number): { lean: number; shrug: number; ex: number; ey: number; look: Look } => {
+  const start = ease(t, THUD - 0.4, THUD + 0.8) - ease(t, THUD + 2, THUD + 4.8)
+  const isLooking = t >= THUD + 1.6 && leaving < 0.5
+
+  return { lean: -1.4 * start, shrug: 3 * start, ex: isLooking ? 2 : 0, ey: isLooking ? -1 : 0, look: isIn(t, THUD, THUD + 1.4) ? 'shut' : 'open' }
+}
+
 // ---- The usage has run out ----
 
 /** His screen going dark as an old one does, closing to a line. `u` is how far it has got, from 0 to 1. */
@@ -91,17 +170,13 @@ export const goesOff = (x: number, y: number, w: number, h: number, u: number): 
   r(x, y + h / 2 - 1, w, 2, INK)
   r(x + w / 2 - 24 * (1 - u), y + h / 2 - 1, 48 * (1 - u), 1, PALE)
 }
-/** His nightcap, on a head whose top is at `y`. It comes and goes over the top: `on` is how far down it is, from 0 to 1. */
+/**
+ * His nightcap, on a head whose top is at `y`. It comes and goes over the top: `on` is how far down it is, from 0 to 1. With
+ * the one from his wardrobe on already he needs no other.
+ */
 export const nightcap = (y: number, on: number): void => {
-  if (on <= 0) return
-  const top = y - Math.round(34 * (1 - ease(on, 0, 1)))
-  r(12, top - 5, 22, 3, BLUE)
-  r(11, top - 8, 19, 3, BLUE)
-  r(13, top - 10, 12, 2, BLUE)
-  r(8, top - 6, 4, 7, BLUE)
-  edge(6, Math.round(top) + 1, 5, 5)
-  r(6, top + 1, 5, 5, PAPER)
-  r(11, top - 2, 26, 3, PAPER)
+  if (on <= 0 || dressed.hasNightcap === true) return
+  nightcapOn(12, y - Math.round(34 * (1 - ease(on, 0, 1))))
   dressed.over?.()
 }
 /** One quiet round: a sip of cocoa, and later he nods off for a moment and catches himself. */
@@ -110,17 +185,20 @@ const SIPS = [40, 54] as const
 const NODS = [120, 136, 141, 143] as const
 const WIDE_AWAKE = 150
 const isStirring = (t: number): boolean => isIn(t % NIGHT, ...SIPS) || isIn(t % NIGHT, NODS[0], NODS[3])
-/** Standing there with his nightcap and his cocoa, as far as they have come, from 0 to 1. */
-export const goodnight = (t: number, cap: number, cocoa: number, leaving: number): void => {
+/** Standing there with his nightcap and his cocoa, as far as they have come, from 0 to 1. He `isWoken` by his clock once there is usage again. */
+export const goodnight = (t: number, comes: number, cocoa: number, leaving: number, isWoken = false): void => {
+  // He only looks up for one that is on its way.
+  const cap = dressed.hasNightcap === true ? 1 : comes
   const p = t % NIGHT
   const has = ease(cocoa, 0, 1)
   const sip = during(p, ...SIPS, 5) * (1 - leaving)
   const nod = (ease(p, NODS[0], NODS[1]) - ease(p, NODS[2], NODS[3])) * (1 - leaving)
   const isSettling = leaving === 0 && cocoa > 0 && cocoa < 0.5
   const squash = (isSettling ? 1 : 0) + 2.4 * nod
-  const isAwake = cap < 1 || cocoa < 0.5 || leaving > 0 || isIn(p, NODS[3] - 1, WIDE_AWAKE)
+  const isAwake = isWoken || cap < 1 || cocoa < 0.5 || leaving > 0 || isIn(p, NODS[3] - 1, WIDE_AWAKE)
   const isShut = sip > 0.7 || nod > 0.6
-  him({ squash, right: sip - has, look: isShut ? 'shut' : isAwake ? 'open' : 'none', ey: cap < 1 ? -2 * (1 - ease(cap, 0, 1)) : 0 })
+  // Whatever he had in his other hand, the end of the cap hangs down there. It is time for bed.
+  lettingGo(has, BESIDE_HIM, () => him({ squash, right: sip - has, look: isShut ? 'shut' : isAwake ? 'open' : 'none', ey: cap < 1 ? -2 * (1 - ease(cap, 0, 1)) : 0 }))
   const y = 28 + Math.round(squash)
   // Heavy eyes: only the lower half of them.
   if (!isShut && !isAwake && clicked.him?.(16, y + 4, 14) !== true) {
@@ -135,7 +213,7 @@ export const goodnight = (t: number, cap: number, cocoa: number, leaving: number
 }
 
 /** Whether he is in the middle of a movement there that is worth drawing between one tenth of a second and the next. */
-export const isGesturing = (scene: string, t: number): boolean => (scene === 'stuck' ? isPeering(t) || isAsking(t) : scene === 'spent' && isStirring(t))
+export const isGesturing = (scene: string, t: number): boolean => (scene === 'stuck' ? isPeering(t) || isAsking(t) : scene === 'shielded' ? isShieldMoving(t) : scene === 'spent' && isStirring(t))
 
 // ---- A helper's work comes to nothing ----
 
@@ -153,18 +231,25 @@ export const gaveOut = (u: number, hasFailed: boolean, hat: string, isBlinking: 
   const isReaching = isIn(u, 4, 11)
   const top = 37 + Math.round(u < 1.5 ? -1 : -shrug)
   const lid = Math.round(13 - 12 * ease(u, 17.5, 21))
-  r(17 + nudge, 45 - lid, 16, lid, GRAY)
-  if (lid > 2) r(18 + nudge, 46 - lid, 14, lid - 2, BLACK)
-  if (lid === 13 && hasFailed) sign(22 + nudge, 36, CROSS, RED)
-  r(14 + nudge, 45, 20, 2, PALE)
-  r(14 + nudge, 47, 20, 1, GRAY)
+  if (paint.isCoarse) {
+    // The frame is as red as the cross, or there would be nothing left of it where that is.
+    r(17 + nudge, 45 - lid, 16, lid + 3, lid === 13 && hasFailed ? RED : GRAY)
+    if (lid > 3) r(19 + nudge, 47 - lid, 12, lid - 3, BLACK)
+    if (lid === 13 && hasFailed && !paint.isCoarsest) [[22, 36], [26, 36], [24, 38], [22, 40], [26, 40]].forEach(([x = 0, y = 0]) => r(x + 1 + nudge, y, 2, 2, RED))
+  } else {
+    r(17 + nudge, 45 - lid, 16, lid, GRAY)
+    if (lid > 2) r(18 + nudge, 46 - lid, 14, lid - 2, BLACK)
+    if (lid === 13 && hasFailed) sign(22 + nudge, 36, CROSS, RED)
+    r(14 + nudge, 45, 20, 2, PALE)
+    r(14 + nudge, 47, 20, 1, GRAY)
+  }
   // A wisp of smoke off the top.
   if (hasFailed) [1, 4].forEach((from, i) => {
     const v = (u - from) / 9
     const size = v > 0.6 ? 1 : 2
     if (v > 0 && v < 1) r(27 + i * 2 + Math.sin(v * 5) * 1.5, 30 - v * 9, size, size, LINE)
   })
-  ;[2, 4, 9, 11].forEach(q => r(q + nudge, 45, 1, 3, CLAY))
+  miniLegs(nudge)
   ;[
     [0, top + 4 - 3 * shrug],
     [12, top + 4 - (isReaching ? 3 : 3 * shrug)],
@@ -184,7 +269,7 @@ export const gaveOut = (u: number, hasFailed: boolean, hat: string, isBlinking: 
   // At its laptop, and then at him.
   const ex = u < 11 ? 1 : 0
   worn?.face(3 + ex + nudge, top + 2)
-  ;[3, 10].forEach(q => (shrug > 0.5 || isBlinking ? r(q + ex - (ex > 0 ? 1 : 0) + nudge, top + 3, 2, 1, INK) : r(q + ex + nudge, top + 2, 1, 2, INK)))
+  miniEyes().map(q => (paint.isCoarse ? q - ex : q - 1)).forEach(q => (shrug > 0.5 || isBlinking ? r(q + ex - (ex > 0 ? 1 : 0) + nudge, top + 3, 2, 1, INK) : r(q + ex + nudge, top + 2, 1, 2, INK)))
 }
 /** In a narrow window it is only a picture on his screen, and there the call drops. */
 export const callDrops = (x: number, y: number, w: number, h: number, hasFailed: boolean): void => {
@@ -192,20 +277,44 @@ export const callDrops = (x: number, y: number, w: number, h: number, hasFailed:
   if (hasFailed) sign(x + Math.floor(w / 2) - 3, y + Math.floor(h / 2) - 3, CROSS, RED)
 }
 
-// ---- A command still running ----
+// ---- What still runs beside him ----
 
-/** How long the little terminal shows how it went before it sinks away, in tenths of a second. */
+/** How long it shows how that went before it sinks away, in tenths of a second. */
 export const showsEnd = (how: Shell): number => (how === 'stopped' ? 6 : 11)
-/** The little terminal he left on: how long it has been, how far down it is, and how long ago its last command ended, and how. */
-export type LeftOn = { t: number; drop: number; over?: number | undefined; how: Shell }
-export const leftOn = ({ t, drop, over, how }: LeftOn): void => {
+/**
+ * What he left on beside him, a little terminal for a command or a monitor for a watch: how long it has been there, how far
+ * down it is, and how long ago the last of what it stands for ended, and how. `news` is how long ago a watch had something new.
+ */
+export type LeftOn = { what: JobKind; t: number; drop: number; over?: number | undefined; how: Shell; news?: number | undefined }
+export const leftOn = (one: LeftOn): void => {
   const { drop: his } = paint
-  paint.drop = drop
+  // In a terminal the monitor comes and goes by whole rows: halfway between two there would be three colors in a character.
+  paint.drop = one.what === 'watch' && paint.isCoarse ? Math.round(one.drop / DOWN) * DOWN : one.drop
+  if (one.what === 'watch') (paint.isCoarse ? coarseMonitor : monitor)(one)
+  else littleTerminal(one)
+  paint.drop = his
+}
+/** How it went: a tick, drawn from left to right, or a cross. What was only stopped leaves the screen dark. */
+const outcome = (x: number, y: number, over: number, how: Shell): void => {
+  if (how === 'completed') sign(x, y, TICK.map(row => row.slice(0, Math.ceil(over * 4))), TERM_GREEN)
+  else if (how === 'failed') sign(x + 1, y, CROSS, RED)
+}
+const littleTerminal = ({ t, over, how }: LeftOn): void => {
+  const { isCoarse } = paint
   r(63, 23, 21, 17, GRAY)
-  r(64, 24, 19, 15, BLACK)
+  r(64, 24, 19, isCoarse ? 14 : 15, BLACK)
   r(71, 40, 5, 5, GRAY)
   r(67, 45, 13, 3, PALE)
-  if (over === undefined) {
+  if (over === undefined && isCoarse) {
+    // Lines twice as thick, so there are fewer of them.
+    r(66, 26, 2, 2, TERM_GREEN)
+    r(70, 26, 8, 2, PAPER)
+    const last = Math.floor(t / 13)
+    times(2, j => {
+      const long = pick([12, 7, 10, 14, 6, 11, 8], last + j)
+      r(66, 30 + j * 4, j === 1 ? Math.min(long, (t % 13) * 1.6) : long, 2, (last + j) % 4 === 0 ? GOLD : TERM_GRAY)
+    })
+  } else if (over === undefined) {
     r(66, 26, 1, 1, TERM_GREEN)
     r(67, 27, 1, 1, TERM_GREEN)
     r(66, 28, 1, 1, TERM_GREEN)
@@ -218,16 +327,88 @@ export const leftOn = ({ t, drop, over, how }: LeftOn): void => {
       r(66, 30 + j * 3, typed, 1, (last + j) % 4 === 0 ? GOLD : TERM_GRAY)
       if (j === 2) r(67 + typed, 29 + j * 3, 1, 2, TERM_GREEN)
     })
-    // The tick is drawn from left to right, and a command that was only stopped leaves the screen dark.
-  } else if (how === 'completed') sign(69, 29, TICK.map(row => row.slice(0, Math.ceil(over * 4))), TERM_GREEN)
-  else if (how === 'failed') sign(70, 29, CROSS, RED)
-  paint.drop = his
+  } else outcome(69, 29, over, how)
+}
+
+/** The one in the monitor is as coarse as in an old game: his dots are one and a half of his own pixels. */
+const DOT = 1.5
+const [SCREEN_BLUE, LAPTOP_BLUE] = ['#1d2a33', '#22333a']
+/** A rectangle of his dots, so many to the right of his left side and with its top so many over the floor. */
+const dots = (x: number, up: number, w: number, h: number, color: string): void => put(55.5 + x * DOT, 38.5 - up * DOT, w * DOT, h * DOT, color)
+
+/**
+ * A watch may go on for hours. So he types one line, from when to when is in tenths of a second, and then has a long rest until
+ * the next. After the first ten of them his rests are longer still.
+ */
+const TYPES = [8, 32] as const
+const [NEXT, NEXT_LATER] = [240, 900]
+const lineAt = (t: number): { line: number; p: number } =>
+  t < 10 * NEXT ? { line: Math.floor(t / NEXT), p: t % NEXT } : { line: 10 + Math.floor((t - 10 * NEXT) / NEXT_LATER), p: (t - 10 * NEXT) % NEXT_LATER }
+/** He blinks once he has stopped, and once more in his rest. */
+const isShutAt = (p: number): boolean => isIn(p, TYPES[1] + 3, TYPES[1] + 5) || isIn(p, 130, 132)
+/** How long he hops over news, in tenths of a second, and how many of his dots he is up. */
+export const HOPS = 5.5
+const hopAt = (u: number): number => (isIn(u, 0.6, 1.4) || isIn(u, 3.2, 4.2) ? 1 : isIn(u, 1.4, 3.2) ? 2 : 0)
+
+/** A monitor with a small, coarse him in it, who types on a laptop of his own. Once it is over, how it went is there instead of that. */
+const monitor = ({ t, over, how, news }: LeftOn): void => {
+  put(54, 20, 30, 21, GRAY)
+  put(55, 21, 28, 19, SCREEN_BLUE)
+  put(66, 41, 6, 4, GRAY)
+  put(64, 45, 10, 3, PALE)
+  if (over !== undefined && how === 'stopped') return
+  // It is on.
+  put(81, 40, 1, 1, RED)
+  const { line, p } = lineAt(t)
+  const isTyping = over === undefined && news === undefined && isIn(p, ...TYPES)
+  const isGlad = news !== undefined || (over !== undefined && how === 'completed')
+  const isSad = over !== undefined && !isGlad
+  // Glad he hops and has his arms up, and sad he sinks down with his eyes shut.
+  const up = isSad ? -1 : hopAt(news ?? (isGlad ? (over ?? 0) - 1 : 0))
+  ;[1, 3, 6, 8].forEach(x => dots(x, Math.max(1, 2 + up), 1, isSad ? 1 : 2, CLAY))
+  dots(1, 7 + up, 8, 5, CLAY)
+  dots(0, (isGlad ? 6 : 5) + up, 1, 1, CLAY)
+  dots(9, isGlad ? 6 + up : isTyping && Math.floor(p / 2) % 2 === 0 ? 5 : 4 + up, 1, 1, isGlad ? CLAY : HAND)
+  const isShut = isSad || (!isGlad && isShutAt(p))
+  ;(isGlad ? [2, 6] : [3, 7]).forEach(x => dots(x, (isShut ? 5 : 6) + up, 1, isShut ? 1 : 2, INK))
+  if (over !== undefined) return outcome(72, 28, over, how)
+  dots(11, 1, 7, 1, PALE)
+  dots(12, 6, 6, 5, GRAY)
+  dots(13, 5, 4, 3, LAPTOP_BLUE)
+  times(2, j => {
+    const long = pick([3, 2, 4, 2, 3, 4, 1], line + j)
+    dots(13, 5 - j * 2, j === 0 ? long : Math.max(0, Math.min(long, Math.floor((p - TYPES[0]) / 5))), 1, (line + j) % 3 === 0 ? GOLD : TERM_GREEN)
+  })
+}
+/** How it went, in the only dots there are in every terminal: twice as high as they are wide. */
+const [SMALL_TICK, SMALL_CROSS] = [['..#', '#.#', '.#.'], ['#.#', '.#.', '#.#']] as const
+/**
+ * The same in a terminal, with as few of those as still say it: a screen, and in it someone with two eyes at a laptop. No
+ * character has more than two colors in it. He is glad with his arms alone, as there is no room to hop.
+ */
+const coarseMonitor = ({ t, over, how, news }: LeftOn): void => {
+  r(52, 16, 32, 28, GRAY)
+  r(54, 20, 28, 20, BLACK)
+  r(62, 44, 12, 4, PALE)
+  if (over !== undefined && how === 'stopped') return
+  const { p } = lineAt(t)
+  const isGlad = news !== undefined || (over !== undefined && how === 'completed')
+  const isTyping = over === undefined && isIn(p, ...TYPES) && Math.floor(p / 3) % 2 === 0
+  r(58, 24, 12, 12, CLAY)
+  ;[60, 66].forEach(x => r(x, 28, 2, 4, BLACK))
+  ;[58, 62, 64, 68].forEach(x => r(x, 36, 2, 4, CLAY))
+  r(56, isGlad ? 28 : 32, 2, 4, CLAY)
+  r(70, isGlad || isTyping ? 28 : 32, 2, 4, CLAY)
+  if (over === undefined) {
+    r(76, 28, 4, 8, GRAY)
+    return r(74, 36, 6, 4, PALE)
+  }
+  ;(isGlad ? SMALL_TICK : SMALL_CROSS).forEach((row, j) => [...row].forEach((dot, i) => dot === '#' && r(74 + i * 2, 24 + j * 4, 2, 4, isGlad ? TERM_GREEN : RED)))
 }
 
 // ---- The conversation is being compacted ----
 
 const mix = (a: number, b: number, p: number): number => a + (b - a) * p
-const half = (n: number): number => Math.round(n * 2) / 2
 /** A small bump, up and back down, between two moments. */
 const bump = (t: number, from: number, to: number): number => (t <= from || t >= to ? 0 : Math.sin(((t - from) / (to - from)) * Math.PI))
 /** A rectangle whose edges go to the nearest half pixel, so that those that touch still do as they move. */

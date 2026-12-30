@@ -4,18 +4,29 @@
  */
 import type { Doing, Everyone } from '../busy-clawd/types'
 import { greet, isGreeting, press, step, typing } from '../busy-clawd/hooks/clicks'
-import { begin, betweenOf, dropOf, FRAME_MS, FRAMES_PER_TICK, hear, idleOf, isMoving, move, seatOf, stillOf, tick, timeOf } from '../busy-clawd/hooks/motion'
+import type { Dials } from '../busy-clawd/types'
+import { begin, betweenOf, dropOf, FRAME_MS, FRAMES_PER_TICK, hear, idleOf, isMoving, isTypingAway, move, seatOf, setDials, stillOf, stillTimeOf, tick, timeOf } from '../busy-clawd/hooks/motion'
 import type { Live } from '../busy-clawd/hooks/motion'
 import { clicked, eyes, paint } from '../busy-clawd/hooks/pixels'
+import { STILL_PAGE } from '../busy-clawd/hooks/nap'
 import { deliver } from '../busy-clawd/hooks/post'
+import type { Chosen } from '../busy-clawd/hooks/repertoire'
 import { frame, HEIGHT, HELPER_WIDTH, JUMP, PER_COLUMN, PER_ROW, WIDTH } from '../busy-clawd/hooks/scenes'
-import type { Part } from '../busy-clawd/hooks/scenes'
+import type { Part, Shown } from '../busy-clawd/hooks/scenes'
+import { STILL_RED, stillPage } from '../busy-clawd/hooks/trying'
+import { there } from './own'
+import { hangs, LANDED, lands } from './held'
+import type { Held } from './held'
 import { closer, inARow } from './stand'
 import type { Plan } from './stand'
 
 export { everyoneFrom, favouritesFrom, isSameEveryone, NOBODY } from '../busy-clawd/hooks/wardrobe'
 export { ARRIVALS, nextArrival } from '../busy-clawd/hooks/arrivals'
 export { CREWS } from './crews'
+export { hang, hungNow, readOwn, there } from './own'
+export { MOST_TEXT } from '../busy-clawd/hooks/format'
+export { isTwelve, nextAt, NO_PLANS, outfitNow, PLANS, said, stepped, TIMES, wearsAt } from './plans'
+export { asTheyCame, DIALS_HERE, dialsFrom, isMove, movesFrom, SHELVES, tickMove, tickNoMoves } from './moves'
 export { MOST_HELPERS } from '../busy-clawd/hooks/scenes'
 export { FRAME_MS, HEIGHT, HELPER_WIDTH, WIDTH }
 export { Brain } from './brain'
@@ -36,6 +47,12 @@ const stroll = (p: number): number => (1 - Math.cos(p * Math.PI)) / 2
 const WAVES = 130
 const LOOKS_UP = 24
 
+/** What he may do and how often, as it was picked, and whether his clock counts to twelve. */
+export type Manner = { chosen: Chosen; dials: Dials; isTwelve: boolean }
+const AS_HE_COMES: Manner = { chosen: {}, dials: {}, isTwelve: false }
+/** What he does that has him all over the place, or lying there, so that he can't hop off with it. */
+const STAYS = ['done', 'compact', 'spent', 'sleep', 'nap', 'flop', 'bar', 'shielded']
+
 /** One Clawd, on one message box. */
 export class Clawd {
   live: Live
@@ -49,14 +66,17 @@ export class Clawd {
   way: { from: number; to: number; t: number; lasts: number; hops: number } | undefined
   /** On his way along the message box: how many frames into how many, in how many hops, and 1 to the right or -1 to the left. */
   trip: { t: number; lasts: number; hops: number; to: number } | undefined
+  /** While he is held up by the pointer, or on his way down from it. */
+  held: Held | undefined
   /** How far the minis are ducked behind the message box, in frames, whether they are going down, and he with them. */
   ducked = { by: 0, isDown: false, isHimToo: false }
 
   /** `plan` is where everyone stands, or for how many minis there is room to his left. */
-  constructor(doing: Doing, everyone: Everyone, plan: Plan | number, arrives?: number) {
+  constructor(doing: Doing, everyone: Everyone, plan: Plan | number, arrives?: number, { chosen, dials, isTwelve }: Manner = AS_HE_COMES) {
     this.plan = typeof plan === 'number' ? inARow(plan) : plan
     this.aside = this.plan.aside
-    this.live = begin(doing, everyone, arrives)
+    this.live = begin(doing, there(everyone), arrives, undefined, chosen, Date.now(), dials)
+    this.live.isTwelve = isTwelve
     this.seat(true)
     this.redraw(false)
   }
@@ -70,10 +90,16 @@ export class Clawd {
   asked = 0
 
   hear(doing: Doing, everyone: Everyone, isAsking = false): void {
-    this.live.wants = everyone
+    this.live.wants = there(everyone)
     if (isAsking !== this.isAsking) this.asked = 0
     this.isAsking = isAsking
     hear(this.live, doing)
+  }
+
+  /** Something else was picked for him to do, or how often. */
+  mind({ chosen, dials, isTwelve }: Manner): void {
+    Object.assign(this.live, { chosen, isTwelve })
+    setDials(this.live, dials)
   }
 
   /** Waves at you now and then, the way he does when he is clicked, and does nothing else meanwhile. */
@@ -106,7 +132,7 @@ export class Clawd {
   get canHop(): boolean {
     const { live } = this
 
-    return !this.isAtDesk && live.swap === undefined && live.arriving === undefined && !['done', 'compact', 'spent', 'sleep'].includes(live.scene)
+    return !this.isAtDesk && live.swap === undefined && live.arriving === undefined && !STAYS.includes(live.scene)
   }
 
   /** One frame of everyone's walking to their places. Whoever is out of sight is simply there. */
@@ -146,6 +172,42 @@ export class Clawd {
     this.ducked = { by: isDown ? 0 : DUCK, isDown, isHimToo }
   }
 
+  // ---- Held by the pointer ----
+
+  /** Picked up. Whatever he was passing the time with is over, and his minis go down until he has a place again. */
+  lift(): void {
+    const { live } = this
+    delete live.idle
+    live.untilIdle = Math.max(live.untilIdle, 100)
+    this.way = undefined
+    this.held = { t: 0, by: 0, speed: 0, x: 0, y: 0, isLetGo: false, isAsleep: ['sleep', 'nap', 'flop'].includes(live.scene) }
+    this.duck(true, false)
+  }
+
+  /** One frame of being carried: how far he went to the right in it, and where he is from his place, all in his own pixels. */
+  carry(by: number, x: number, y: number): void {
+    const { held } = this
+    if (held === undefined) return
+    // His legs are left behind and swing back, as on a string.
+    held.speed = (held.speed + (by * 0.9 - held.by) * 0.24) * 0.82
+    held.by = Math.max(-5, Math.min(5, held.by + held.speed))
+    Object.assign(held, { x, y })
+  }
+
+  /** Let go, he falls, and once he is `down` he lands. */
+  letGo(isDown: boolean): void {
+    if (this.held !== undefined) Object.assign(this.held, { isLetGo: true, ...(isDown && this.held.landed === undefined && { landed: 0 }) })
+  }
+
+  /** Off the pointer at once, without a fall, as when his window goes. */
+  dropAtOnce(): void {
+    delete this.held
+  }
+
+  get isHeld(): boolean {
+    return this.held !== undefined
+  }
+
   get isDucking(): boolean {
     const { by, isDown } = this.ducked
 
@@ -154,7 +216,18 @@ export class Clawd {
 
   /** One frame of all of that. Answers whether anything moved. */
   go(isStill: boolean): boolean {
-    const { way, trip, ducked, isDucking } = this
+    const { way, trip, ducked, isDucking, held } = this
+    if (held !== undefined) {
+      held.t += 1
+      if (held.landed !== undefined && ++held.landed > LANDED) {
+        // Without anything to bring he hops on from here. Otherwise he goes down, and comes up with it where he belongs.
+        if (this.canHop || isStill) delete this.held
+        else if ((held.ducks = (held.ducks ?? 0) + 1) >= DUCK) {
+          delete this.held
+          this.ducked = { by: DUCK, isDown: true, isHimToo: true }
+        }
+      }
+    }
     // Up again takes a little longer than down.
     if (isDucking) ducked.by = Math.max(0, Math.min(DUCK, ducked.by + (ducked.isDown ? 1 : -DUCK / RISE)))
     if (trip !== undefined && ++trip.t >= trip.lasts) this.trip = undefined
@@ -167,7 +240,7 @@ export class Clawd {
     const isWalking = [...this.seats.values()].some(({ walked }) => walked < WALK)
     this.seat(isStill)
 
-    return isDucking || trip !== undefined || way !== undefined || isWalking || [...this.seats.values()].some(({ walked }) => walked < WALK)
+    return isDucking || held !== undefined || trip !== undefined || way !== undefined || isWalking || [...this.seats.values()].some(({ walked }) => walked < WALK)
   }
 
   get isOnTheMove(): boolean {
@@ -180,6 +253,18 @@ export class Clawd {
     const { t, lasts, hops } = trip ?? way ?? { t: 0, lasts: 1, hops: 0 }
 
     return Math.round(Math.abs(Math.sin((t / lasts) * hops * Math.PI)) * (trip === undefined ? HOP.high : HOP.high + 2) * 2) / 2
+  }
+
+  /**
+   * How many places there are to his left for a walk, one next to the other and with nothing in between. He doesn't walk over
+   * what he has stepped aside for, nor over the greeting in a new chat.
+   */
+  get walk(): number {
+    const { lefts, shift, aside } = this.plan
+    if (shift !== 0 || aside !== 0 || this.aside !== 0) return 0
+    const gap = lefts.findIndex((x, i) => x !== -(i + 1) * HELPER_WIDTH)
+
+    return gap === -1 ? lefts.length : gap
   }
 
   // ---- Drawing them ----
@@ -213,23 +298,35 @@ export class Clawd {
   /** The picture, in the original's own places. */
   draw(isStill: boolean): Part[] {
     const { live, room, ducked } = this
-    const shown = isStill && live.shown !== undefined ? { act: live.shown.act, t: 18 } : live.shown
+    const shown: Shown | undefined = isStill && live.shown !== undefined ? { ...live.shown, t: live.shown.act === 'zeds' ? STILL_PAGE : stillPage(live.shown.act), ...(live.shown.red !== undefined && { red: STILL_RED }) } : live.shown
     const all = isStill ? live.helpers.map(helper => ({ ...helper, age: 60, isBlinking: false, ...(helper.leaving !== undefined && { leaving: helper.cut === undefined ? JUMP : 3 }) })) : typing(live)
     const down = (ducked.by / DUCK) ** 2
     const helpers = all.map(helper => {
       const walked = this.seats.get(helper.id)?.walked ?? WALK
 
-      return { ...helper, place: this.placeOf(helper), stride: walked < WALK && !isStill ? 1 + (Math.floor(walked / 3) % 2) : 0, ...(down > 0 && { drop: Math.max(helper.drop ?? 0, down * TALL) }) }
+      return { ...helper, ...(!this.seats.has(helper.id) && { isHidden: true }), place: this.placeOf(helper), stride: walked < WALK && !isStill ? 1 + (Math.floor(walked / 3) % 2) : 0, ...(down > 0 && { drop: Math.max(helper.drop ?? 0, down * TALL) }) }
     })
     greet(live, isStill)
     const glance = this.glance()
+    if (this.held !== undefined) return this.drawHeld(this.held, helpers, isStill)
     if (glance !== 0) this.lookOver(glance)
     const between = isStill ? stillOf(live) : betweenOf(live)
     const drop = (ducked.isHimToo && down > 0 ? Math.max(dropOf(live), down * HEIGHT) : dropOf(live)) - this.height
-    const parts = frame(live.scene, isStill ? 18 : timeOf(live), live.computer, shown, { helpers, room }, drop, isStill ? undefined : idleOf(live), !isStill && live.lids.shut > 0, between)
+    const parts = frame(live.scene, isStill ? stillTimeOf(live) : timeOf(live), live.computer, shown, { helpers, room }, drop, isStill ? undefined : idleOf(live), !isStill && live.lids.shut > 0, between)
     if (glance !== 0) delete clicked.him
 
     return parts
+  }
+
+  /** Hanging there, or just landed. His minis are left where he was, on their way down. */
+  drawHeld(held: Held, helpers: Live['helpers'], isStill: boolean): Part[] {
+    const { live, room } = this
+    // He himself is far down behind the message box in that one.
+    const minis = this.ducked.by >= DUCK || isStill ? [] : frame('idle', 0, 0, undefined, { helpers, room }, HEIGHT * 2).filter(([, y]) => y < HEIGHT).map(([x, y, w, h, color]): Part => [x - held.x, y - held.y, w, h, color])
+    delete clicked.him
+    const pose = held.landed === undefined ? hangs(held, isStill) : lands(held, ((held.ducks ?? 0) / DUCK) ** 2 * HEIGHT)
+
+    return [...minis, ...pose(live.outfit, room * HELPER_WIDTH, !isStill && live.lids.shut > 0)]
   }
 
   /** The original only ever has minis to his left. At those to his right he looks just the same, the other way round. */
@@ -265,14 +362,26 @@ export class Clawd {
     const { live, room } = this
     this.frames = (this.frames + 1) % FRAMES_PER_TICK
     if (this.isAsking && !isStill) this.ask()
-    if (this.frames === 0) tick(live, isWatched && !isStill)
+    // For the clock he has while he is out of usage.
+    live.now = Date.now()
+    if (this.frames === 0) tick(live, isWatched && !isStill, this.walk)
     deliver(live, room, isStill)
     move(live, room, isStill)
     step(live, isStill)
     const isGoing = this.go(isStill)
-    if (this.frames !== 0 && !isGoing && !isMoving(live) && !isGreeting(live)) return false
+    if (this.frames !== 0 && !isGoing && !isMoving(live) && !isGreeting(live) && !(isTypingAway(live) && isWatched)) return false
 
     return this.redraw(isStill)
+  }
+
+  /** Whether that is him and not one of his minis, by how far from the left side of the picture it is. */
+  isHim(x: number): boolean {
+    const at = x - this.plan.base - this.aside
+
+    return at >= 0 && at < WIDTH && ![...this.live.helpers].some(({ id, isHidden }) => {
+      const seat = this.seats.get(id)
+      return isHidden !== true && seat !== undefined && x - this.plan.base >= seat.at && x - this.plan.base < seat.at + HELPER_WIDTH
+    })
   }
 
   /** A click at this place in his picture, in his own pixels. */

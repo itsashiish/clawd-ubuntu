@@ -8,7 +8,8 @@ const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 /** The package keeps him in a folder of his own, an install from the terminal puts this file next to him, and the repo has both side by side. */
 const HIM = [`${HERE}/extension`, HERE, `${HERE}/../extension`].find(folder => GLib.file_test(`${folder}/stage.js`, GLib.FileTest.EXISTS));
 const {Actor, addStyle, CSS, Theatre} = await import(`file://${HIM}/stage.js`);
-const {everyoneFrom} = await import(`file://${HIM}/clawd.js`);
+const {lookOf, outfitNow} = await import(`file://${HIM}/clawd.js`);
+const {readSettings} = await import(`file://${HIM}/settings.js`);
 
 const UUID = 'clawd-chat@itsashiish';
 const PLACE = `${GLib.get_home_dir()}/.local/share/gnome-shell/extensions/${UUID}`;
@@ -97,7 +98,8 @@ class Setup {
 
     /** Opens the curtain when he is there, and closes it when he isn't. */
     stage(isHere) {
-        this.him.wear(everyoneFrom(kept().outfit).him, 5, false);
+        const {plan, outfit} = readSettings();
+        this.him.wear(lookOf(outfitNow(plan, outfit, Date.now()), 0), 5, false);
         this.front.visible = isHere || this.theatre.open > 0;
         if (this.isHere === isHere)
             return;
@@ -124,7 +126,7 @@ class Setup {
             back: ['Clawd is having a break', 'You asked him to stay away for an hour. He comes back by himself.', 'Bring him back'],
             restart: ['One restart to go', 'Restart the laptop, then open Claude. Logging out isn’t enough the first time.', 'Restart…'],
             update: ['An update is here', `You have ${has}, and this is ${brings}. His outfits and settings stay.`, 'Update Clawd'],
-            wardrobe: ['Clawd is on', 'Open Claude and he’s on the message box. Click him and he waves. Right-click him for his wardrobe.', 'Open his wardrobe'],
+            wardrobe: ['Clawd is on', 'Open Claude and he’s on the message box. Click him and he waves, or drag him somewhere else. Right-click him for his wardrobe.', 'Open his wardrobe'],
         }[this.next];
         this.title.label = title;
         this.text.label = said ?? text;

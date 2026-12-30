@@ -1,5 +1,35 @@
 # How he grew
 
+## 0.6 Learns New Tricks
+
+**You decide more**
+
+- Pick him up. Hold the mouse button on him and drag: he dangles, and drops on the left, in the centre or on the right
+- Costumes by the clock: suits on weekdays, pyjamas at night, party hats on 31 December. The page for it says plainly what counts before what
+- Make your own costume. Copy what to tell Claude, paste back what it writes, and it hangs in the wardrobe. Files work as well
+- A page with all his moves. Each plays when you point at it, and you untick what you don't want
+- How often idles come, from every 20 seconds to never, how often he gets silly, and when he falls asleep
+
+**He notices more**
+
+- Queue a message, and a page comes up beside him while he works
+- When a step fails, a line on his screen turns red and he winces
+- When you're out of messages, his clock shows when they're back, if the app says so
+- When Claude uses your computer, he does too, with a pointer or a mouse
+
+**From samyin999's busy-clawd 2.6.2**
+
+- Three new idles. The moonwalk and the trip are by sgvirtzman-ux
+- Silly moments in a long think
+- Three ways to wait when you're out of messages
+- 31 new hats, clothes and accessories, and four new teams: Clawd the Builder, Serious Business, Sleepover and New Year
+- What he holds drops when he dozes off
+- Some teams have new names. All you saved is still there
+
+**What he wears**
+
+- 29 subjects instead of 26. Business has a team of its own, and New Year and sleepovers are new
+
 ## 0.5 Takes Centre Stage
 
 **Where he stands**

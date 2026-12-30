@@ -4,6 +4,7 @@
  */
 import type { Everyone, Look } from '../busy-clawd/types'
 import { CREWS } from './crews'
+import { hungNow, thereOf } from './own'
 import { BLUE, body, CLAY, eyes, GOLD, GREEN, INK, LEFT, legs, paint, pick, r, RED, stub } from '../busy-clawd/hooks/pixels'
 import type { Part } from '../busy-clawd/hooks/pixels'
 import { ownHat, worn } from '../busy-clawd/hooks/minis'
@@ -42,14 +43,17 @@ const withThis = (look: Look, slot: Slot, id: string): Look => {
 
   return before === id ? rest : { ...rest, [slot]: id }
 }
+const withoutThese = (look: Look, slots: readonly Slot[]): Look => Object.fromEntries(Object.entries(look).filter(([slot]) => !slots.includes(slot as Slot)))
 
 // ---- Their pictures ----
 
 /** What someone's face does: smiling or not, and how far to either side they look, in his own pixels. */
 export type Face = { isGlad?: boolean; gaze?: number }
+/** Standing there, with nothing left of what was drawn last. */
+const FRESH = { drop: 0, isBlinking: false, window: undefined, into: 1, lean: 0, shrug: 0, raised: [0, 0], dip: 0, turned: 0, lid: undefined, fit: undefined, wider: 0, sunk: undefined, isAside: false, isLetGo: false } as const
 /** Him, standing, with this on. */
 const standing = (look: Look, { isGlad = false, gaze = 0 }: Face = {}): readonly Part[] => {
-  Object.assign(paint, { parts: [], origin: LEFT, drop: 0, isBlinking: false, window: undefined, into: 1, lean: 0, shrug: 0, turned: 0 })
+  Object.assign(paint, FRESH, { parts: [], origin: LEFT })
   dress(look)
   legs(12, 44)
   stub(8, 36)
@@ -69,11 +73,11 @@ const figureOf = (parts: readonly Part[], feet = FEET_X): Figure => ({
   wide: Math.max(...parts.map(([x, , w]) => Math.max(feet - x, x + w - feet))),
   high: Math.max(...parts.map(([, y]) => FEET_Y - y)),
 })
-const himIn = (look: Look, face?: Face): Figure => figureOf(standing(look, face))
+const himIn = (look: Look, face?: Face): Figure => figureOf(standing(thereOf(look), face))
 /** A mini, standing, at its real size. */
 const miniIn = (look: Look, who: number, { isGlad = false, gaze = 0 }: Face = {}): Figure => {
-    Object.assign(paint, { parts: [], origin: 0, drop: 0, isBlinking: false, window: undefined, into: 1, lean: 0, shrug: 0, turned: 0 })
-    const has = worn(look)
+    Object.assign(paint, FRESH, { parts: [], origin: 0 })
+    const has = worn(thereOf(look))
     ;[2, 4, 9, 11].forEach(x => r(x, 45, 1, 3, CLAY))
     ;[0, 12].forEach(x => {
       r(x, 41, 2, 2, CLAY)
@@ -132,6 +136,7 @@ export const TABS = [
   ['hat', 'Hats'],
   ['clothes', 'Clothes'],
   ['accessory', 'Accessories'],
+  ['own', 'Yours'],
 ] as const
 export const PARTS = [
   ['everyone', 'Everyone'],
@@ -140,7 +145,7 @@ export const PARTS = [
 ] as const
 export type Shown = { tab: (typeof TABS)[number][0]; who: number; part: (typeof PARTS)[number][0] }
 /** `wornBy` says who has all of it on, for a team that not everyone wears. */
-export type Card = { key: string; name: string; isOn: boolean; wornBy?: Shown['part'] | undefined; picture: () => Picture; wear: (now: Everyone) => Everyone }
+export type Card = { key: string; name: string; isOn: boolean; file?: string; wornBy?: Shown['part'] | undefined; picture: () => Picture; wear: (now: Everyone) => Everyone }
 export const isDressed = ({ him, minis }: Everyone): boolean => [him, ...minis].some(one => idOf(one) !== NOTHING)
 
 /** What a saved look is called: the crew it is, or else what he has on. */
@@ -170,6 +175,14 @@ export const cardsOf = (now: Everyone, favourites: readonly Everyone[], { tab, w
   if (tab === 'favourites') return favourites.map(one => crewCard(`saved-${idOfAll(one)}`, nameOf(one), one, now, part))
   if (tab === 'crews') return Object.entries(CREWS).map(([id, crew]) => crewCard(`crew-${id}`, crew.name, crew, now, part))
   const look = lookOf(now, who)
+  if (tab === 'own')
+    return hungNow().own.map(({ id, name, file, isTeam, slots }): Card => {
+      const crew = CREWS[id]
+      if (isTeam && crew !== undefined) return { ...crewCard(`own-${id}`, name, crew, now, part), file }
+      const costume: Look = Object.fromEntries(slots.map(slot => [slot, id]))
+
+      return { key: `own-${id}`, name, file, isOn: slots.length > 0 && slots.every(slot => look[slot] === id), picture: () => alone(who, costume, CARD_SIZE, ALL), wear: before => withLook(before, who, slots.every(slot => lookOf(before, who)[slot] === id) ? withoutThese(lookOf(before, who), slots) : { ...lookOf(before, who), ...costume }) }
+    })
   if (tab === 'sets')
     return setsFor(who).map(({ key, name, look: set }) => ({ key, name, isOn: idOf(set) === idOf(look), picture: () => alone(who, set, CARD_SIZE, ALL), wear: before => withLook(before, who, set) }))
 

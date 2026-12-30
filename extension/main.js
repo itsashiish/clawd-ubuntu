@@ -15,8 +15,8 @@ import St from 'gi://St';
 import {PACKAGE_VERSION} from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {Brain, Clawd, FRAME_MS, HEIGHT, nextArrival, planFor, WIDTH} from './clawd.js';
-import {isFirstHello, isHidden, readArrival, readSettings, SETTINGS_DIR, writeArrival} from './settings.js';
+import {Brain, Clawd, FRAME_MS, HEIGHT, nextArrival, outfitNow, planFor, STANDS, WIDTH} from './clawd.js';
+import {COSTUMES_DIR, isFirstHello, isHidden, readArrival, readSettings, SETTINGS_DIR, writeArrival, writeSettings} from './settings.js';
 
 /** Milliseconds he takes to step aside for his computer, which only a large one has to. */
 const ASIDE = 420;
@@ -37,6 +37,14 @@ const ARRIVES_AGAIN = 6000;
 const GOOD = 600_000;
 /** Thinks things over every so many frames. */
 const THINKS = 5;
+/**
+ * Picked up with the pointer: how high he is lifted at least, how far up he goes along with it and how much further at most, in
+ * his own pixels, how much of that he makes up for with each frame, how much faster he falls with each, and how much of his
+ * speed he keeps when he is let go on the way.
+ */
+const HELD = {least: 3, along: 26, more: 18, rises: .4, falls: 1.15, keeps: .84};
+/** Room for minis at the bar, which is where he goes with two of them once there are no messages left. */
+const AT_THE_BAR = 2;
 const WARDROBE = 'io.github.itsashiish.Clawd';
 
 const now = () => GLib.get_monotonic_time() / 1000;
@@ -56,6 +64,18 @@ class ClawdStage extends St.DrawingArea {
     paintParts(parts) {
         this.parts = parts;
         this.queue_repaint();
+        // The desktop remembers what is under the pointer, and would take him for the window once he has moved up to it.
+        let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, y, w, h] of parts) {
+            left = Math.min(left, x);
+            top = Math.min(top, y);
+            right = Math.max(right, x + w);
+            bottom = Math.max(bottom, y + h);
+        }
+        if (left === this._left && top === this._top && right === this._right && bottom === this._bottom)
+            return;
+        Object.assign(this, {_left: left, _top: top, _right: right, _bottom: bottom});
+        this.queue_relayout();
     }
 
     _color(hex) {
@@ -384,6 +404,10 @@ class Companion {
             });
             this._stage.connect('notify::mapped', () => this._run());
             this._stage.connect('button-press-event', (_, event) => this._pressed(event));
+            this._stage.connect('motion-event', (_, event) => this._pulled(event));
+            this._stage.connect('button-release-event', (_, event) => this._released(event));
+            // A menu, the lock screen or another window may take the pointer away.
+            this._stage.connect('notify::mapped', () => !this._stage?.mapped && this._letGo(true));
             parent.add_child(this._stage);
         }
         this._place(!isBack && this._clawd !== undefined);
@@ -467,6 +491,8 @@ class Companion {
     /** One frame of that. */
     _goOn() {
         const {_clawd: clawd, _stage: stage} = this;
+        if (this._trip === 'held')
+            return this._carry();
         if (this._trip === 'back') {
             if (!clawd.trip) {
                 clawd.duck(false, false);
@@ -493,6 +519,131 @@ class Companion {
         this._trip = 'back';
     }
 
+    // ---- Picked up ----
+
+    /** Where he hangs, from where his picture is at its place: under the pointer by as much as when he was taken, and never far off the message box. */
+    _reach([x, y]) {
+        const {unit} = this._stage;
+        const {at, plan, box} = this._grip;
+        const [left, right] = [box.x + 4 - 20 * unit, box.x + box.w - 4 - 52 * unit].map(n => n - (at.x + (plan.base + plan.aside) * unit));
+        // Far up it gets harder and harder, and he stays inside the window.
+        const [along, more] = [HELD.along * unit, HELD.more * unit];
+        const want = Math.max(HELD.least * unit, this._grip.y - y);
+        const up = want <= along ? want : along + more * (1 - 1 / ((want - along) / more + 1));
+        return {x: Math.max(left, Math.min(Math.max(left, right), x - this._grip.x)), up: Math.max(0, Math.min(up, box.y - 32 * unit))};
+    }
+
+    _lift(coords) {
+        const {_stage: stage, _clawd: clawd} = this;
+        this._grip.isUp = true;
+        Object.assign(this._grip, {at: {...this._at}, plan: this._plan, box: {...this._box}, x0: 0, was: 0, up: 0, speed: 0, rise: 0, coords});
+        stage.remove_transition('x');
+        stage.remove_transition('y');
+        this._trip = 'held';
+        clawd.lift();
+        stage.set_cursor_type?.(Clutter.CursorType.GRABBING);
+    }
+
+    _pulled(event) {
+        if (!this._grip || this._grip.isOver)
+            return Clutter.EVENT_PROPAGATE;
+        const coords = event.get_coords();
+        if (this._grip.isUp) {
+            this._grip.coords = coords;
+            this._hang();
+            return Clutter.EVENT_STOP;
+        }
+        const far = Math.hypot(coords[0] - this._grip.x, coords[1] - this._grip.y);
+        if (far >= St.Settings.get().drag_threshold && this._canLift)
+            this._lift(coords);
+        return Clutter.EVENT_STOP;
+    }
+
+    /** Not on his way in, or anywhere else, and only where he can be seen. */
+    get _canLift() {
+        return Boolean(this._clawd && this._opacity === 255 && this._frameId && !this._trip && !this._isArriving());
+    }
+
+    _released(event) {
+        if (event.get_button() !== 1 || !this._grip)
+            return Clutter.EVENT_PROPAGATE;
+        this._letGo(false);
+        return Clutter.EVENT_STOP;
+    }
+
+    /** He falls to the message box and stays at whichever of its three places is nearest. `isAtOnce` is when there is nobody left to see it. */
+    _letGo(isAtOnce) {
+        const grip = this._grip;
+        if (!grip || grip.isOver)
+            return;
+        this._grab?.dismiss();
+        this._grab = null;
+        this._stage?.set_cursor_type?.(Clutter.CursorType.DEFAULT);
+        if (!grip.isUp) {
+            this._grip = null;
+            return;
+        }
+        if (isAtOnce) {
+            this._grip = null;
+            this._trip = null;
+            this._clawd?.dropAtOnce();
+            this._clawd?.duck(false, false);
+            if (this._stage && this._at)
+                this._place(false);
+            return;
+        }
+        Object.assign(grip, {isOver: true, falls: 0});
+        this._clawd.letGo(false);
+    }
+
+    /** Right under the pointer, whenever that has moved. */
+    _hang() {
+        const {_stage: stage, _grip: grip} = this;
+        if (!grip.isOver) {
+            const {x, up} = this._reach(grip.coords);
+            Object.assign(grip, {x0: x, up: up * grip.rise});
+        }
+        // The message box may have grown meanwhile.
+        const floor = grip.at.y + this._box.y - grip.box.y;
+        stage.set_position(Math.round(grip.at.x + grip.x0), Math.round(floor - grip.up));
+    }
+
+    /** One frame of him in the air. */
+    _carry() {
+        const {_stage: stage, _clawd: clawd, _grip: grip} = this;
+        const {unit} = stage;
+        if (!clawd.isHeld || !grip)
+            return grip ? this._landed() : this._letGo(true);
+        if (!grip.isOver)
+            grip.rise += (1 - grip.rise) * HELD.rises;
+        else if (grip.up > 0) {
+            grip.falls += HELD.falls * unit;
+            grip.up = this._isLively() ? Math.max(0, grip.up - grip.falls) : 0;
+            grip.speed *= HELD.keeps;
+            grip.x0 = this._reach([grip.x + grip.x0 + grip.speed, grip.y]).x;
+            clawd.letGo(grip.up === 0);
+        }
+        this._hang();
+        const by = grip.x0 - grip.was;
+        grip.was = grip.x0;
+        if (!grip.isOver)
+            grip.speed = grip.speed * .5 + by * .5;
+        clawd.carry(by / unit, (stage.x - grip.at.x) / unit, (stage.y - grip.at.y) / unit);
+    }
+
+    /** Back on his feet, he goes to where he belongs from here. */
+    _landed() {
+        const {_stage: stage, _clawd: clawd, _grip: grip} = this;
+        const {box, at, plan} = grip;
+        const middle = at.x + grip.x0 + (plan.base + plan.aside + 36) * stage.unit - box.x;
+        const to = STANDS[Math.max(0, Math.min(2, Math.floor(middle / box.w * 3)))];
+        this._grip = null;
+        this._extension.stand(to);
+        this._tellWishes();
+        // As when another place was picked: in a few hops, or behind the message box if he has a computer to bring, where he is by now.
+        this._trip = clawd.ducked.isHimToo ? 'behind' : 'hops';
+    }
+
     /** The message box keeps its distance from the bottom, and stays in the middle, until it has been looked at again. */
     _resized(window) {
         if (window !== this._window || !this._box || !this._stage)
@@ -501,6 +652,7 @@ class Companion {
         this._box.x += (width - this._box.wide) / 2;
         this._box.y += height - this._box.high;
         Object.assign(this._box, {wide: width, high: height});
+        this._letGo(true);
         this._place(false);
         if (!this._lookSoon)
             this._lookSoon = this._after(150, () => { this._lookSoon = 0; this._say('again'); });
@@ -518,6 +670,7 @@ class Companion {
     }
 
     _hide() {
+        this._letGo(true);
         if (this._goneAt === null)
             this._goneAt = now();
         this._fade(false);
@@ -525,6 +678,7 @@ class Companion {
 
     _leave() {
         this._hide();
+        this._letGo(true);
         this._stage?.destroy();
         this._stage = null;
         this._trip = null;
@@ -545,23 +699,33 @@ class Companion {
     _think() {
         const {settings, isOnline} = this._extension;
         const hour = GLib.DateTime.new_now_local().get_hour();
-        return this._brain.now(now(), isOnline, settings, hour >= 23 || hour < 5);
+        // While something is scheduled it takes the place of what was picked.
+        const wishes = {...settings, outfit: outfitNow(settings.plan, settings.outfit, Date.now()), isRoom: (this._clawd?.room ?? 0) >= AT_THE_BAR};
+        return this._brain.now(now(), isOnline, wishes, hour >= 23 || hour < 5);
     }
 
     _arrive() {
         const {doing, everyone} = this._think();
-        const which = nextArrival(this._extension.lastArrival);
+        const {settings} = this._extension;
+        const which = nextArrival(this._extension.lastArrival, settings.moves);
         this._extension.lastArrival = which;
-        writeArrival(which);
+        writeArrival(which ?? null);
+        this._letGo(true);
         this._arrivedAt = now();
         this._trip = null;
         this._place(false);
-        this._clawd = new Clawd(doing, everyone, this._plan, this._isLively() ? which : undefined);
+        this._clawd = new Clawd(doing, everyone, this._plan, this._isLively() ? which : undefined, this._manner);
         this._told = '';
         this._place(false);
         this._stage.paintParts(this._clawd.parts);
         if (isFirstHello())
             Main.notify('Clawd is here', 'Click him and he waves. Right-click him for his wardrobe and his settings.');
+    }
+
+    /** What he may do of all he can, and how often. */
+    get _manner() {
+        const {moves, dials, isTwelve} = this._extension.settings;
+        return {chosen: moves, dials, isTwelve};
     }
 
     _run() {
@@ -572,6 +736,7 @@ class Companion {
     }
 
     _stop() {
+        this._letGo(true);
         if (this._frameId)
             GLib.source_remove(this._frameId);
         this._frameId = 0;
@@ -582,6 +747,9 @@ class Companion {
             this._frameId = 0;
             return GLib.SOURCE_REMOVE;
         }
+        // Something else took the pointer, such as the lock screen, so that nobody said when the button came up.
+        if (this._grip && !this._grip.isOver && !(global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK))
+            this._letGo(false);
         this._count = ((this._count ?? 0) + 1) % THINKS;
         if (this._count === 0) {
             const {doing, everyone, isAsking} = this._think();
@@ -615,7 +783,16 @@ class Companion {
     _pressed(event) {
         const button = {1: 'left', 3: 'right'}[event.get_button()];
         const [isIn, x, y] = this._stage.transform_stage_point(...event.get_coords());
+        if (this._grip)
+            return Clutter.EVENT_STOP;
         if (button && isIn && this._clawd) {
+            // He waves right away, and is only picked up once the pointer goes on.
+            if (button === 'left' && this._clawd.isHim(x / this._stage.unit)) {
+                const [px, py] = event.get_coords();
+                this._grip = {x: px, y: py};
+                // Or a quick pull would be over the page before he has noticed.
+                this._grab = global.stage.grab(this._stage);
+            }
             this._clawd.press(x / this._stage.unit, y / this._stage.unit, button, !this._isLively(),
                 () => this._extension.openWardrobe(this._window));
         }
@@ -625,6 +802,7 @@ class Companion {
     /** Something was picked in the wardrobe. */
     resettle() {
         this._tellWishes();
+        this._clawd?.mind(this._manner);
         if (isHidden(this._extension.settings))
             return this._sendAway();
         if (this._backSoon) {
@@ -642,7 +820,7 @@ class Companion {
 
     /** For looking into it when something is off: what he sees now, without a word of the chat. */
     describe() {
-        return {news: this._news, scene: this._clawd?.scene, shown: this._opacity === 255, at: this._at, room: this._clawd?.room, plan: this._plan, spots: this._spots, trip: this._trip, helpers: this._clawd?.live.helpers.length, restarts: this._crashes};
+        return {news: this._news, scene: this._clawd?.scene, shown: this._opacity === 255, at: this._at, room: this._clawd?.room, plan: this._plan, spots: this._spots, trip: this._trip, held: this._clawd?.isHeld, helpers: this._clawd?.live.helpers.length, restarts: this._crashes};
     }
 
     _after(ms, work) {
@@ -693,8 +871,10 @@ export default class ClawdChat {
         this._networkId = this._network.connect('network-changed', (_, isOnline) => (this.isOnline = isOnline));
 
         const dir = Gio.File.new_for_path(SETTINGS_DIR);
-        this._monitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-        this._monitor.connect('changed', () => {
+        // Costumes of one's own are in a folder in it, which may only come to be there later.
+        GLib.mkdir_with_parents(COSTUMES_DIR, 0o700);
+        this._monitors = [dir, Gio.File.new_for_path(COSTUMES_DIR)].map(folder => folder.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null));
+        this._monitors.forEach(monitor => monitor.connect('changed', () => {
             if (this._readId)
                 return;
             this._readId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
@@ -703,7 +883,7 @@ export default class ClawdChat {
                 this._companions.forEach(one => one.resettle());
                 return GLib.SOURCE_REMOVE;
             });
-        });
+        }));
 
         global.display.connectObject(
             'window-created', (_, window) => this._meet(window),
@@ -774,6 +954,15 @@ export default class ClawdChat {
         }
     }
 
+    /** He was put down at another place, which is kept as if it was picked in his settings. */
+    stand(stand) {
+        if (stand === this.settings.stand)
+            return;
+        // Whatever the wardrobe has changed in the meantime stays.
+        this.settings = {...readSettings(), stand};
+        writeSettings(this.settings);
+    }
+
     dismiss(pid) {
         this._companions.get(pid)?.destroy();
         this._companions.delete(pid);
@@ -827,8 +1016,8 @@ export default class ClawdChat {
         if (this._readId)
             GLib.source_remove(this._readId);
         this._readId = 0;
-        this._monitor.cancel();
-        this._monitor = null;
+        this._monitors.forEach(monitor => monitor.cancel());
+        this._monitors = null;
         this._network.disconnect(this._networkId);
         this._network = this.power = this._besides = null;
     }

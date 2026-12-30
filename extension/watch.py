@@ -10,7 +10,7 @@ Lines it takes on stdin:  pid <n>   pace <milliseconds>   fine <milliseconds, or
 stand <left, centre or right>   arrow <0 or 1, whether he could be in its way>   look   again (says it once more, also if nothing changed). Between two looks, "fine" only follows the place of the message box, and says
 {"at": ...}.
 """
-import json, os, re, select, sys, time, warnings
+import datetime, json, os, re, select, sys, time, warnings
 from collections import Counter
 
 warnings.simplefilter("ignore", DeprecationWarning)
@@ -54,6 +54,7 @@ def compile_rules(path=os.path.join(HERE, "rules.json")):
         "status": [(k, rx(v)) for k, v in st["kinds"]], "status_at": rx(st["address"]), "status_box": rx(st["box"]), "status_words": st["words"],
         "pad": p["pad"], "covers": p["covers_him"], "stop": rx(t["stop"]), "live": rx(t["live"]), "not_steps": rx(raw["not_steps"]),
         "steps": [(k, rx(v)) for k, v in raw["steps"]], "trouble": [(k, rx(v)) for k, v in raw["trouble"]],
+        "again": rx(raw["again"]["when"]),
         "waits": next(rx(v) for k, v in st["kinds"] if k == "wait"), "short": [(k, rx(v)) for k, v in st["short"]["always"]], "announced": [(k, rx(v)) for k, v in st["short"]["announced"]],
         "yes": rx(raw["asks"]["yes"]), "no": rx(raw["asks"]["no"]), "drop": rx(raw["title"]["drop"]), "untitled": rx(raw["title"]["none"]),
         "plain": any_of(o["plain"]), "never": any_of(o["never"]),
@@ -260,6 +261,7 @@ class Screen:
         self.good = None         # where the message box was when it last made sense
         self.is_typed = False
         self.felt = self.place = None
+        self.waiting = 0         # how many messages are queued
         self.nearest, self.said = [], []   # what comes right before the message box, and the status lines, each with where it is
         self.last = None         # where the last paragraph of the conversation is
         self.greets, self.greets_at, self.greets_asks, self.greeted = None, None, 0, -1e9
@@ -418,8 +420,9 @@ class Screen:
     def queued(self, nearby, box, by):
         """
         The top of the bar that says how many messages wait to be sent, which is right over the message box, or None. It is
-        told by that text with a row of buttons next to it, since a message can say the same.
+        told by that text with a row of buttons next to it, since a message can say the same. Counts them as well.
         """
+        self.waiting = 0
         x, y, w = box[:3]
         around = [(node, r) for node, r in nearby if y - 400 * by < r[1] and r[1] + r[3] <= y + 14 * by and overlap(r, (x, y - 400 * by, w, 420 * by))]
         text = next(((node, r) for node, r in around if r[1] + r[3] > y - 70 * by and self.rules["queued"].search(words(node))), None)
@@ -431,10 +434,13 @@ class Screen:
         if not row:
             return None
         top, right = min(r[1] for r in [text[1], *row]), max(r[0] + r[2] for r in row)
+        said = re.match(r"\d{1,2}", words(text[0]))
+        self.waiting = int(said.group()) if said else 1
         # More of them, one over the other, each with the same buttons.
         for r in sorted(presses, key=lambda r: -r[1]):
             if abs(r[0] + r[2] - right) < 8 * by and r[1] < top and r[1] + r[3] > top - 30 * by:
                 top = r[1]
+                self.waiting += not said
         # The bar itself, if the app says how large it is.
         node, bar = text[0], None
         for _ in range(8):
@@ -572,7 +578,7 @@ def find_subject(text, rules):
 
 
 class Look:
-    __slots__ = ("size", "page", "box", "chat", "covered", "stop", "lines", "status", "letters", "is_code", "trouble", "place", "asks", "near", "greets")
+    __slots__ = ("size", "page", "box", "chat", "covered", "stop", "lines", "status", "letters", "is_code", "trouble", "until", "place", "asks", "near", "greets", "queued")
 
 
 def kind_of(name, rules):
@@ -863,7 +869,45 @@ def troubled(screen, chrome, box, larger, rules, out):
         troubles.append(next((i for i, (_, r) in enumerate(rules["trouble"]) if r.search(text)), 99))
     if min(troubles) < 99:
         out.trouble = rules["trouble"][min(troubles)][0]
+        if out.trouble == "limit":
+            out.until = next((at for text in said if text and len(text) <= 300 and (at := again_at(text, rules))), None)
     return out
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+
+
+def again_at(text, rules, today=None):
+    """The time in a notice such as "resets Thursday at 5 PM": minutes since midnight, and the day of the week from Sunday as 0, if it says one."""
+    m = rules["again"].search(text)
+    if m is None:
+        return None
+    if m["h"]:
+        h, minutes = int(m["h"]), int(m["m"] or 0)
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if m["half"].lower() == "p" else 0)
+    else:
+        h, minutes = int(m["h24"]), int(m["m24"])
+    if h > 23 or minutes > 59:
+        return None
+    today = today or datetime.date.today()
+    day, date = (m["day"] or "").lower(), None
+    if day in DAYS:
+        return [h * 60 + minutes, DAYS.index(day)]
+    if day:
+        date = today + datetime.timedelta(days=day == "tomorrow")
+    elif m["month"]:
+        try:
+            date = today.replace(month=MONTHS.index(m["month"].lower()) + 1, day=int(m["date"]))
+            date = date.replace(year=date.year + (date < today))
+        except ValueError:
+            return None
+        if (date - today).days > 6:
+            # Too far off for a clock that only knows the days of a week.
+            return None
+    return [h * 60 + minutes, date.isoweekday() % 7 if date else None]
 
 
 def look(screen, pid, is_full=True):
@@ -894,6 +938,7 @@ def look_at(screen, pid, is_full):
     if size is None:
         return None
     out = Look()
+    out.until = None
     out.size = size[2:]
     out.page, larger = place_of(screen, size)
     box, chrome = screen.box(size[3] * larger, larger)
@@ -901,6 +946,7 @@ def look_at(screen, pid, is_full):
         screen.entry = None
         return None
     out.box = (box[0] - size[0], box[1] - size[1], box[2], box[3])
+    out.queued = screen.waiting
 
     # Which section this is. Only whether the address matches counts, and that it is another than before.
     about = quiet(lambda: screen.page.get_document_iface().get_document_attributes(), {}) or {}
@@ -1066,7 +1112,7 @@ class Turn:
         self.asks = False
         self.number = self.fails = 0
         self.has_seen = False
-        self.trouble = None
+        self.trouble = self.until = None
         self.since = {}      # when each status line first showed
 
     def begin(self, seen, is_partway):
@@ -1089,7 +1135,7 @@ class Turn:
             moved = self.place is not None and seen.place != self.place
             self.place = seen.place
             return moved
-        self.trouble = seen.trouble
+        self.trouble, self.until = seen.trouble, seen.until
         self.asks = seen.asks and self.is_on
         is_busy = seen.stop or bool(seen.status) or self.asks
         is_elsewhere = self.place is not None and seen.place != self.place
@@ -1258,7 +1304,7 @@ def news(seen, turn, moved, now):
         "turn": turn.is_on, "n": turn.number, "act": turn.act(now), "wrote": turn.wrote,
         "steps": [{"kind": step[0], "on": bool(step[1])} for step in steps[-12:]] if turn.is_on else [], "all": turn.earlier + len(turn.steps) if turn.is_on else 0,
         "past": turn.earlier, "fails": turn.fails, "status": turn.by_status,
-        "trouble": turn.trouble, "topic": turn.subject(), "moved": moved, "near": seen.near, "greets": seen.greets,
+        "trouble": turn.trouble, "until": turn.until, "queued": seen.queued, "topic": turn.subject(), "moved": moved, "near": seen.near, "greets": seen.greets,
     }
 
 

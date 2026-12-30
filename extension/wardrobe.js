@@ -8,7 +8,11 @@ import Graphene from 'gi://Graphene';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango';
 
-import {alone, cardsOf, favouritesFrom, HEIGHT, idOfAll, isDressed, lookOf, namesOf, NOBODY, PARTS, planFor, STANDS, surprise, TABS, titleOf, withLook} from './clawd.js';
+import {alone, cardsOf, favouritesFrom, HEIGHT, idOfAll, isDressed, lookOf, namesOf, NOBODY, outfitNow, PARTS, planFor, STANDS, stepped, surprise, TABS, TIMES, titleOf, nextAt, wearsAt, withLook} from './clawd.js';
+import {Costumes} from './costumes.js';
+import {Moves} from './moves.js';
+import {box, button, CENTER, choice, COLUMN, END, name, ROW, turnOn} from './parts.js';
+import {Schedule} from './schedule.js';
 import {HOUR, isHidden, readSettings, writeSettings} from './settings.js';
 import {Actor, addStyle, CSS, fill, paint, Theatre} from './stage.js';
 
@@ -20,39 +24,22 @@ const STYLE = `${CSS}
 .clawd-card:active { background: alpha(var(--accent-bg-color), .08); }
 .clawd-card.clawd-on { background: alpha(var(--accent-bg-color), .1); box-shadow: 0 0 0 2px var(--accent-bg-color); }
 .clawd-card.clawd-on > overlay > box > label { font-weight: 700; }
+button.clawd-move > overlay > box > label, button.clawd-move.clawd-on > overlay > box > label { font-weight: normal; }
 .clawd-badge { padding: 1px 7px; border-radius: 9px; font-size: .78em; font-weight: 700; background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.clawd-move { font-weight: normal; }
+.clawd-tick { margin: 2px; padding: 2px; border-radius: 9px; background: var(--accent-bg-color); color: var(--accent-fg-color); -gtk-icon-size: 12px; }
+.clawd-day:checked { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.clawd-remove { min-width: 24px; min-height: 24px; padding: 0; }
 .clawd-chat { border-radius: 16px; background: var(--view-bg-color); box-shadow: inset 0 0 0 1px var(--card-shade-color); }
 .clawd-chat .clawd-box { padding: 8px 16px; }
 `;
-
-const box = (props, ...children) => {
-    const made = new Gtk.Box(props);
-    children.forEach(child => made.append(child));
-    return made;
-};
-const COLUMN = Gtk.Orientation.VERTICAL;
-const ROW = Gtk.Orientation.HORIZONTAL;
-const CENTER = Gtk.Align.CENTER;
-const END = Gtk.Align.END;
-/** What a screen reader calls it. */
-const name = (widget, label) => widget.update_property([Gtk.AccessibleProperty.LABEL], [label]);
-const turnOn = (widget, isOn, style = 'clawd-on') => (isOn ? widget.add_css_class(style) : widget.remove_css_class(style));
-/** Two or more to choose one from. */
-const choice = (label, options, isNow, choose, props = {}) => {
-    const made = new Adw.ToggleGroup({valign: CENTER, homogeneous: true, can_shrink: false, css_classes: ['round'], ...props});
-    options.forEach(([id, title]) => made.add(new Adw.Toggle({name: String(id), label: title})));
-    made.active_name = String(isNow());
-    made.connect('notify::active-name', () => made.active_name !== String(isNow()) && choose(made.active_name));
-    name(made, label);
-    return made;
-};
 
 /** Who stands where on the stage: in the same order as in the picture of a team, with him in the middle. */
 const LINE_UP = [1, 2, 3, 0, 4, 5];
 /** What hangs in the tabs that a search goes through. */
 const SEARCHED = ['crews', 'hat', 'clothes', 'accessory'];
 /** A little head for each tab, with something from it on. */
-const HEADS = {favourites: {accessory: 'hearts'}, crews: {hat: 'pirate', accessory: 'patch'}, sets: {hat: 'chef', clothes: 'apron'}, hat: {hat: 'crown'}, clothes: {clothes: 'hero'}, accessory: {accessory: 'shades'}};
+const HEADS = {favourites: {accessory: 'hearts'}, crews: {hat: 'pirate', accessory: 'patch'}, sets: {hat: 'chef', clothes: 'apron'}, hat: {hat: 'crown'}, clothes: {clothes: 'hero'}, accessory: {accessory: 'shades'}, own: {hat: 'propeller', accessory: 'pencil'}};
 const TALL_HEAD = [-15, -27, 30, 18];
 const BARE_HEAD = [-15, -22, 30, 18];
 const PLACES = {
@@ -71,6 +58,9 @@ class Wardrobe {
 
         this.stack = new Adw.ViewStack({vexpand: true});
         this.stack.add_titled_with_icon(this.dressing(), 'wardrobe', 'Wardrobe', 'avatar-default-symbolic');
+        this.pages = {schedule: new Schedule(this), moves: new Moves(this)};
+        this.stack.add_titled_with_icon(this.pages.schedule.widget, 'schedule', 'Schedule', 'alarm-symbolic');
+        this.stack.add_titled_with_icon(this.pages.moves.widget, 'moves', 'Moves', 'media-playback-start-symbolic');
         this.stack.add_titled_with_icon(this.settings(), 'settings', 'Settings', 'emblem-system-symbolic');
         this.toasts = new Adw.ToastOverlay({child: this.stack});
 
@@ -84,7 +74,7 @@ class Wardrobe {
         const page = new Adw.ToolbarView({content: this.toasts});
         page.add_top_bar(bar);
         page.add_bottom_bar(below);
-        this.window = new Adw.ApplicationWindow({application: app, title: 'Clawd’s wardrobe', default_width: 680, default_height: 820, width_request: 360, height_request: 420, content: page});
+        this.window = new Adw.ApplicationWindow({application: app, title: 'Clawd’s wardrobe', default_width: 740, default_height: 820, width_request: 360, height_request: 420, content: page});
         // In a narrow window, or with large text, everyone is smaller and the two pages are picked below. Only the last one that
         // fits counts, so there is one for a window that is low as well.
         const fit = (condition, isSmall, isLow) => {
@@ -130,6 +120,13 @@ class Wardrobe {
             this.show();
         });
         this.window.connect('map', () => this.fit());
+        // Something scheduled may begin or end while the window is open.
+        const ticks = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 15, () => {
+            if (this.kept.plan.entries.length > 0 && this.window.is_active)
+                this.show();
+            return GLib.SOURCE_CONTINUE;
+        });
+        this.window.connect('close-request', () => { GLib.source_remove(ticks); return false; });
         this.show();
     }
 
@@ -164,7 +161,7 @@ class Wardrobe {
         const menu = new Gio.Menu();
         menu.append('Undress everyone', 'win.undress-everyone');
         this.bare = new Adw.SplitButton({label: 'Undress', menu_model: menu, css_classes: ['flat'], valign: CENTER, dropdown_tooltip: 'Undress everyone'});
-        this.bare.connect('clicked', () => this.wear(withLook(this.kept.outfit, this.view.who, {}), `${titleOf(this.view.who)} is undressed`));
+        this.bare.connect('clicked', () => this.wear(withLook(this.worn, this.view.who, {}), `${titleOf(this.view.who)} is undressed`));
         const deeds = box({spacing: 2, halign: END}, this.star, lucky, this.bare);
         this.line = box({css_classes: ['clawd-box'], spacing: 6, margin_start: 14, margin_end: 14, margin_bottom: 14}, this.wears, deeds);
 
@@ -202,11 +199,12 @@ class Wardrobe {
         this.shelf.connect('child-activated', (_, child) => {
             const card = this.cards().find(({key}) => key === child.key);
             if (card)
-                this.wear(card.wear(this.kept.outfit));
+                this.wear(card.wear(this.worn));
         });
         this.none = new Adw.StatusPage({css_classes: ['compact'], vexpand: true});
+        this.own = new Costumes(this);
         this.top = box({orientation: COLUMN}, this.house, this.tabRow, this.above);
-        this.inside = box({orientation: COLUMN}, this.none, this.shelf);
+        this.inside = box({orientation: COLUMN}, this.none, this.own.widget, this.shelf);
         this.scroll = new Gtk.ScrolledWindow({vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER, child: this.inside});
         this.outside = box({orientation: COLUMN}, this.searchBar, this.top, this.scroll);
 
@@ -223,26 +221,58 @@ class Wardrobe {
 
     /** Changes only this, whatever else was changed elsewhere in the meantime. */
     change(what) {
-        this.kept = {...readSettings(), ...what};
-        writeSettings(this.kept);
+        writeSettings({...readSettings(), ...what});
+        this.kept = readSettings();
         this.show();
     }
 
-    /** With something said about it there is a way back as well. */
+    /** Everything is read once more, also the costumes of one's own. */
+    reload() {
+        this.kept = readSettings();
+        this.show();
+    }
+
+    /** What they wear just now: what is scheduled, or else what was picked. */
+    get worn() {
+        const {plan, outfit} = this.kept;
+        return outfitNow(plan, outfit, Date.now());
+    }
+
+    /**
+     * With something said about it there is a way back as well. While something is scheduled, what they are dressed in by
+     * hand stays on until that is over, and what was picked before is still there after it.
+     */
     wear(everyone, said) {
-        const before = this.kept.outfit;
-        this.change({outfit: everyone});
+        const before = {outfit: this.kept.outfit, schedule: this.kept.schedule};
+        const wasOn = this.worn;
+        const now = Date.now();
+        const {span} = wearsAt(this.kept.plan, now);
+        if (span)
+            this.change({schedule: stepped(this.kept.schedule, {is: 'dressed', byHand: {id: span.entry.id, day: span.day, everyone}})});
+        else
+            this.change({outfit: everyone});
+        this.quiet();
+        const next = span && nextAt(this.kept.plan, now);
+        const until = span ? (next ? `On until ${TIMES.until(next.at, now)}. Then it goes by the schedule` : 'On instead of what is scheduled') : null;
+        if ((said || until) && (isDressed(wasOn) || until))
+            this.say(until ? (said ? `${said}. ${until}` : until) : said, () => this.change(before));
+    }
+
+    quiet() {
         this.toast?.dismiss();
         this.toast = null;
-        if (!said || !isDressed(before))
-            return;
-        this.toast = new Adw.Toast({title: said, button_label: 'Undo', timeout: 8});
-        this.toast.connect('button-clicked', () => this.change({outfit: before}));
+    }
+
+    say(title, undo) {
+        this.quiet();
+        this.toast = new Adw.Toast({title: GLib.markup_escape_text(title, -1), timeout: 8, ...(undo && {button_label: 'Undo'})});
+        if (undo)
+            this.toast.connect('button-clicked', undo);
         this.toasts.add_toast(this.toast);
     }
 
     keep() {
-        const {outfit: now, favourites} = this.kept;
+        const [now, {favourites}] = [this.worn, this.kept];
         const others = favourites.filter(one => idOfAll(one) !== idOfAll(now));
         const isNew = others.length === favourites.length;
         this.change({favourites: favouritesFrom(isNew ? [now, ...others] : others)});
@@ -251,15 +281,15 @@ class Wardrobe {
     }
 
     cards() {
-        const {kept: {outfit, favourites}, view, sought} = this;
+        const {kept: {favourites}, worn: outfit, view, sought} = this;
         if (!sought)
             return cardsOf(outfit, favourites, view);
         return SEARCHED.flatMap(tab => cardsOf(outfit, favourites, {...view, tab})).filter(card => sought.split(/\s+/).every(word => card.name.toLowerCase().includes(word)));
     }
 
     show() {
-        const {kept: {outfit: now, favourites}, view: {tab, who, part}, sought, isSmall} = this;
-        const wornBy = one => namesOf(lookOf(now, one)).join(', ') || 'nothing on';
+        const {kept: {favourites}, worn: now, view: {tab, who, part}, sought, isSmall} = this;
+        const wornBy = one => [...new Set(namesOf(lookOf(now, one)))].join(', ') || 'nothing on';
         this.actors.forEach(actor => actor.wear(lookOf(now, actor.who), actor.who === 0 ? (isSmall ? 3 : 4) : isSmall ? 1 : 2, true));
         this.people.forEach(({who: one, made}) => {
             made.tooltip_text = `${titleOf(one)}: ${wornBy(one)}`;
@@ -281,22 +311,26 @@ class Wardrobe {
         this.bare.tooltip_text = `Undress ${titleOf(who)}`;
 
         const cards = this.cards();
+        const isOwn = sought === '' && tab === 'own';
         const isForAll = sought !== '' || tab === 'favourites' || tab === 'crews';
         this.tabRow.visible = sought === '';
         this.tabs.forEach(({id, label, made}) => { turnOn(made, id === tab); name(made, id === tab ? `${label}, open` : label); });
-        const hasTeams = isForAll && cards.length > 0 && (sought === '' || cards.some(({key}) => key.startsWith('crew-')));
+        const hasTeams = (isForAll || (isOwn && cards.some(card => 'wornBy' in card))) && cards.length > 0 && (sought === '' || cards.some(({key}) => key.startsWith('crew-')));
         const label = TABS.find(([id]) => id === tab)[1];
-        this.title.label = sought ? `${cards.length} found` : isForAll ? label : `${label} for ${who === 0 ? 'Clawd' : `mini ${who}`}`;
+        this.own.widget.visible = isOwn;
+        this.own.show(isSmall);
+        this.title.label = sought ? `${cards.length} found` : isForAll || hasTeams ? label : `${label} for ${who === 0 ? 'Clawd' : `mini ${who}`}`;
         this.above.visible = cards.length > 0;
         this.parts.visible = hasTeams;
         this.parts.active_name = part;
         this.hint.visible = !hasTeams;
         this.hint.label = 'Pick someone on the stage to dress them';
         this.none.visible = cards.length === 0;
-        this.inside.valign = cards.length === 0 ? Gtk.Align.FILL : Gtk.Align.START;
-        this.none.icon_name = sought ? 'system-search-symbolic' : 'non-starred-symbolic';
-        this.none.title = sought ? 'Nothing by that name' : 'No favourites yet';
-        this.none.description = sought ? `Nothing here is called “${GLib.markup_escape_text(this.entry.text.trim(), -1)}”.` : 'Dress them up, then press the star on the message box.';
+        this.inside.valign = cards.length === 0 && !isOwn ? Gtk.Align.FILL : Gtk.Align.START;
+        this.none.vexpand = !isOwn;
+        this.none.icon_name = sought ? 'system-search-symbolic' : isOwn ? null : 'non-starred-symbolic';
+        this.none.title = sought ? 'Nothing by that name' : isOwn ? 'Make your own' : 'No favourites yet';
+        this.none.description = isOwn ? 'A costume is a small file with a drawing in it. Claude can write one for you.' : sought ? `Nothing here is called “${GLib.markup_escape_text(this.entry.text.trim(), -1)}”.` : 'Dress them up, then press the star on the message box.';
 
         // The same shelf as before only marks something else, and stays where it was scrolled to.
         const hangs = `${sought}/${tab}/${isForAll && !sought ? '' : who}/${cards.map(({key}) => key).join()}`;
@@ -315,13 +349,19 @@ class Wardrobe {
             name(child, said ? `${called}, ${said.toLowerCase()}` : called);
         });
         this.showSettings();
+        Object.values(this.pages).forEach(page => page.show());
     }
 
     /** One thing on the shelf, with a badge for when it is worn. */
-    card({key, name: label, picture}) {
+    card({key, name: label, picture, file}) {
         const badge = new Gtk.Label({css_classes: ['clawd-badge'], halign: END, valign: Gtk.Align.START, visible: false, can_target: false});
         const over = new Gtk.Overlay({child: box({orientation: COLUMN, spacing: 8}, paint(picture()), new Gtk.Label({label, wrap: true, justify: Gtk.Justification.CENTER, max_width_chars: 14, natural_wrap_mode: Gtk.NaturalWrapMode.WORD}))});
         over.add_overlay(badge);
+        if (file) {
+            const remove = button(null, () => this.own.remove(file), {icon_name: 'user-trash-symbolic', css_classes: ['flat', 'circular', 'clawd-remove', 'dim-label'], halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: `Remove ${label}`});
+            name(remove, `Remove ${label}`);
+            over.add_overlay(remove);
+        }
         const child = new Gtk.FlowBoxChild({css_classes: ['clawd-card'], child: over});
         child.key = key;
         this.shelf.append(child);
@@ -369,10 +409,10 @@ class Wardrobe {
         size.add_suffix(this.sizes);
         const spot = new Gtk.ListBox({selection_mode: Gtk.SelectionMode.NONE, css_classes: ['boxed-list']});
         [this.place, size].forEach(one => spot.append(one));
-        group('On the message box', box({orientation: COLUMN}, chat, spot));
+        group('On the message box', box({orientation: COLUMN}, chat, spot)).description = 'You can also pick him up where he stands, and drop him on the left, in the centre or on the right.';
 
         const topics = row('topics', 'Dress for the subject', 'Cooks for a recipe, astronauts for black holes. Goes by the line Claude is on, or else by the chat’s title');
-        const over = row('topicsOver', 'Even over what you picked', 'Your own outfit comes back 90 seconds after the answer');
+        const over = row('topicsOver', 'Even over what you picked', 'And over what is scheduled. That is back 90 seconds after the answer');
         topics.bind_property('active', over, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
         group('His clothes', topics, over);
         group('The minis',
@@ -385,7 +425,7 @@ class Wardrobe {
         this.resting.add_suffix(this.rest);
         group('A break', this.resting);
 
-        const thanks = new Adw.ActionRow({title: 'Drawn and animated by samyin999', subtitle: 'busy-clawd, the original'});
+        const thanks = new Adw.ActionRow({title: 'Drawn and animated by samyin999', subtitle: 'busy-clawd, the original. The moonwalk and the trip are by sgvirtzman-ux', subtitle_lines: 0});
         const link = new Gtk.LinkButton({uri: 'https://github.com/samyin999/busy-clawd', icon_name: 'adw-external-link-symbolic', valign: CENTER, tooltip_text: 'Open busy-clawd on GitHub'});
         thanks.add_suffix(link);
         thanks.activatable_widget = link;
@@ -395,7 +435,7 @@ class Wardrobe {
 
     /** Him and whoever keeps him company, where they would stand on a message box as wide as this one. */
     drawPreview(cr, width, height) {
-        const {stand, size: unit, outfit, company} = this.kept;
+        const {kept: {stand, size: unit, company}, worn: outfit} = this;
         const plan = planFor({stand, width, unit, normal: 2, isAtDesk: false});
         const him = plan.left + (plan.base + 36) * unit;
         const trip = this.trip;
