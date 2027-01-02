@@ -1,5 +1,29 @@
 # How he grew
 
+## 0.7 Makes Friends
+
+**Somebody new**
+
+- Characters: a robot, a cat or a pot plant takes his place, or that of any mini. Claude can write you more
+- Community sets: add a whole set from the original's free marketplace at once, as a .zip, a folder or several files. It stands together in the wardrobe, and one button removes it
+- Your own animations: ask Claude for "he flies a kite", paste it in under Moves, and he does it from then on
+
+**He thinks out loud**
+
+- 132 thinking moves by Clintyroo, from the original. He bakes a loaf, peels an onion or minds a sheep in every long think, and rather one that suits the chat
+- In a serious chat he only thinks
+- They are on the Moves page. Point at one and it plays, and untick what you don't want. If you had switched his silly moments off, these are off as well
+
+**Be nice to him**
+
+- Stroke him with the pointer, to and fro. He shuts his eyes, and a heart comes up
+- Quiet time: right-click him and he hides for 30 minutes or an hour. He comes back by himself, also after the laptop slept
+- A right-click now opens a small menu, with his wardrobe and settings first
+
+**From samyin999's busy-clawd 3.5.1**
+
+- The formats for characters and animations, the sets, and many small improvements in how he moves
+
 ## 0.6 Learns New Tricks
 
 **You decide more**

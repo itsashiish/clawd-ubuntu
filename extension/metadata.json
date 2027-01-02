@@ -3,6 +3,6 @@
   "name": "Clawd on the Chat box",
   "description": "A small Clawd who stands on the message box in the Claude desktop app's Chat and Duet and acts out what Claude is doing. Fan-made. Based on busy-clawd by samyin999 (MIT). Clawd belongs to Anthropic.",
   "shell-version": ["50", "51"],
-  "version-name": "0.6",
+  "version-name": "0.7",
   "url": "https://github.com/itsashiish/clawd-ubuntu"
 }

@@ -4,7 +4,9 @@
  */
 import type { Everyone, Look } from '../busy-clawd/types'
 import { CREWS } from './crews'
-import { hungNow, thereOf } from './own'
+import { hungNow, mayBe, setOf, taughtNow, thereOf } from './own'
+import { hisCharacterOf } from '../busy-clawd/hooks/characters'
+import { HEIGHT, INSTEAD_AT } from '../busy-clawd/hooks/scenes'
 import { BLUE, body, CLAY, eyes, GOLD, GREEN, INK, LEFT, legs, paint, pick, r, RED, stub } from '../busy-clawd/hooks/pixels'
 import type { Part } from '../busy-clawd/hooks/pixels'
 import { ownHat, worn } from '../busy-clawd/hooks/minis'
@@ -13,7 +15,7 @@ import { dress, NOBODY, sew, WARDROBE } from '../busy-clawd/hooks/wardrobe'
 type Slot = keyof Look
 /** Every single thing by slot, in the order it hangs in. */
 export const RACKS: { readonly [slot in Slot]-?: { readonly [id: string]: { readonly name: string } } } = WARDROBE
-const SLOTS = ['hat', 'clothes', 'accessory'] as const
+const SLOTS = ['hat', 'clothes', 'accessory', 'character'] as const
 /** What there is of a look. Something kept by another version may not be there any more. */
 const partsOf = (look: Look): { slot: Slot; id: string; name: string }[] =>
   SLOTS.flatMap(slot => {
@@ -39,7 +41,9 @@ export const withLook = ({ him, minis }: Everyone, who: number, look: Look): Eve
 }
 /** A look with this in its slot instead of what was there, or without it if it is what was there. */
 const withThis = (look: Look, slot: Slot, id: string): Look => {
-  const { [slot]: before, ...rest } = look
+  const { [slot]: before, ...others } = look
+  // Whoever is a character wears nothing, and whoever puts something on is himself again.
+  const { character: _, ...rest } = slot === 'character' ? {} : (others as Look)
 
   return before === id ? rest : { ...rest, [slot]: id }
 }
@@ -54,6 +58,11 @@ const FRESH = { drop: 0, isBlinking: false, window: undefined, into: 1, lean: 0,
 /** Him, standing, with this on. */
 const standing = (look: Look, { isGlad = false, gaze = 0 }: Face = {}): readonly Part[] => {
   Object.assign(paint, FRESH, { parts: [], origin: LEFT })
+  const instead = hisCharacterOf(look)
+  if (instead !== undefined) {
+    instead.draw(INSTEAD_AT, HEIGHT)
+    return [...paint.parts]
+  }
   dress(look)
   legs(12, 44)
   stub(8, 36)
@@ -78,6 +87,10 @@ const himIn = (look: Look, face?: Face): Figure => figureOf(standing(thereOf(loo
 const miniIn = (look: Look, who: number, { isGlad = false, gaze = 0 }: Face = {}): Figure => {
     Object.assign(paint, FRESH, { parts: [], origin: 0 })
     const has = worn(thereOf(look))
+    if (has?.character !== undefined) {
+      has.character(0, FEET_Y)
+      return figureOf(paint.parts, 7)
+    }
     ;[2, 4, 9, 11].forEach(x => r(x, 45, 1, 3, CLAY))
     ;[0, 12].forEach(x => {
       r(x, 41, 2, 2, CLAY)
@@ -110,22 +123,26 @@ const HEAD: View = [-18, -31, 36, 24]
 const REST: View = [-18, -21, 36, 21]
 const ALL: View = [-18, -31.5, 36, 31.5]
 const WIDE: View = [-22, -31.5, 44, 31.5]
-/** Whoever reaches out of a view is seen from this much further away, in a picture as large. */
-const FURTHER = 4 / 3
+/** Whoever reaches out of a view is seen from this much further away, in a picture as large. A character may be taller than anything he wears. */
+const FURTHER = [1, 4 / 3, 1.5] as const
 /** One of them alone. A mini is shown at twice its size, so that it fills the same place. */
 export const alone = (who: number, look: Look, size: number, [x, top, w, down]: View = who === 0 ? WIDE : ALL, face?: Face): Picture => {
   const { parts, wide, high } = who === 0 ? himIn(look, face) : miniIn(look, who, face)
   const [scale, more] = who === 0 ? [1, 0] : [2, 2]
   const [y, h] = [top - more, down + more]
-  const by = (wide * scale > w / 2 || high * scale > -y ? FURTHER : 1) / scale
+  const by = (FURTHER.find(far => wide * scale <= (w / 2) * far && high * scale <= -y * far) ?? 1.5) / scale
 
   return pictureOf(parts, [x * by, y * by, w * by, h * by], size / by)
 }
 /** All six: him, and his minis in front of him. */
 const ROOM = 17
 const PHOTO: View = [-44, -31.5, 88, 47.5]
-export const photoOf = ({ him, minis }: Everyone, size: number): Picture =>
-  pictureOf([...himIn(him).parts, ...minis.flatMap((look, i) => miniIn(look, i + 1).parts.map(([x, y, w, h, color]) => [x + (i - 2) * ROOM, y + 16, w, h, color] as const))], PHOTO, size)
+export const photoOf = ({ him, minis }: Everyone, size: number): Picture => {
+  const his = himIn(him)
+  const far = his.high > -PHOTO[1] ? 1.5 : 1
+
+  return pictureOf([...his.parts, ...minis.flatMap((look, i) => miniIn(look, i + 1).parts.map(([x, y, w, h, color]) => [x + (i - 2) * ROOM, y + 16, w, h, color] as const))], [PHOTO[0] * far, 16 - PHOTO[3] * far, PHOTO[2] * far, PHOTO[3] * far], size / far)
+}
 
 // ---- What hangs in it ----
 
@@ -136,6 +153,7 @@ export const TABS = [
   ['hat', 'Hats'],
   ['clothes', 'Clothes'],
   ['accessory', 'Accessories'],
+  ['character', 'Characters'],
   ['own', 'Yours'],
 ] as const
 export const PARTS = [
@@ -143,9 +161,9 @@ export const PARTS = [
   ['him', 'Clawd'],
   ['minis', 'The minis'],
 ] as const
-export type Shown = { tab: (typeof TABS)[number][0]; who: number; part: (typeof PARTS)[number][0] }
+export type Shown = { tab: (typeof TABS)[number][0]; who: number; part: (typeof PARTS)[number][0]; set?: string; isAll?: boolean }
 /** `wornBy` says who has all of it on, for a team that not everyone wears. */
-export type Card = { key: string; name: string; isOn: boolean; file?: string; wornBy?: Shown['part'] | undefined; picture: () => Picture; wear: (now: Everyone) => Everyone }
+export type Card = { key: string; name: string; isOn: boolean; file?: string; set?: string; wornBy?: Shown['part'] | undefined; picture: () => Picture; wear: (now: Everyone) => Everyone }
 export const isDressed = ({ him, minis }: Everyone): boolean => [him, ...minis].some(one => idOf(one) !== NOTHING)
 
 /** What a saved look is called: the crew it is, or else what he has on. */
@@ -156,6 +174,7 @@ const setsFor = (who: number): { key: string; name: string; look: Look }[] => {
   const seen = new Set<string>()
 
   return Object.entries(CREWS).flatMap(([id, { name, him, minis }]) => {
+    if (setOf(id) !== '') return []
     const looks = (who === 0 ? [him] : minis).filter(look => !seen.has(idOf(look)) && seen.add(idOf(look)))
 
     return looks.map((look, i) => ({ key: `set-${id}-${i}`, name: looks.length > 1 ? `${name} ${i + 1}` : name, look }))
@@ -171,34 +190,69 @@ const crewCard = (key: string, name: string, crew: Everyone, now: Everyone, part
   wear: before => ({ him: part === 'minis' ? before.him : crew.him, minis: part === 'him' ? before.minis : crew.minis }),
 })
 const CARD_SIZE = 3
-export const cardsOf = (now: Everyone, favourites: readonly Everyone[], { tab, who, part }: Shown): Card[] => {
+export const cardsOf = (now: Everyone, favourites: readonly Everyone[], { tab, who, part, set = '', isAll = false }: Shown): Card[] => {
+  // What is in a set hangs there together, and is only found elsewhere by looking for it.
+  const isHere = (id: string): boolean => isAll || setOf(id) === ''
   if (tab === 'favourites') return favourites.map(one => crewCard(`saved-${idOfAll(one)}`, nameOf(one), one, now, part))
-  if (tab === 'crews') return Object.entries(CREWS).map(([id, crew]) => crewCard(`crew-${id}`, crew.name, crew, now, part))
+  if (tab === 'crews') return Object.entries(CREWS).filter(([id]) => isHere(id)).map(([id, crew]) => crewCard(`crew-${id}`, crew.name, crew, now, part))
   const look = lookOf(now, who)
   if (tab === 'own')
-    return hungNow().own.map(({ id, name, file, isTeam, slots }): Card => {
+    return hungNow().own.flatMap(({ id, name, file, set: its, isTeam, slots }): Card[] => {
+      if (its !== set) return []
       const crew = CREWS[id]
-      if (isTeam && crew !== undefined) return { ...crewCard(`own-${id}`, name, crew, now, part), file }
+      if (isTeam && crew !== undefined) return [{ ...crewCard(`own-${id}`, name, crew, now, part), file, set }]
+      // One that is only for his place, or only for that of a mini, is shown for whoever it can be.
+      const isCharacter = slots[0] === 'character'
+      const whose = !isCharacter || mayBe(id, who) ? who : who === 0 ? 1 : 0
       const costume: Look = Object.fromEntries(slots.map(slot => [slot, id]))
+      const isOn = (look: Look): boolean => slots.length > 0 && slots.every(slot => look[slot] === id)
 
-      return { key: `own-${id}`, name, file, isOn: slots.length > 0 && slots.every(slot => look[slot] === id), picture: () => alone(who, costume, CARD_SIZE, ALL), wear: before => withLook(before, who, slots.every(slot => lookOf(before, who)[slot] === id) ? withoutThese(lookOf(before, who), slots) : { ...lookOf(before, who), ...costume }) }
-    })
+      return [{
+        key: `own-${id}`,
+        name: whose === who ? name : `${name} (${whose === 0 ? 'for Clawd' : 'for a mini'})`,
+        file,
+        set,
+        isOn: isOn(lookOf(now, whose)),
+        picture: () => alone(whose, costume, CARD_SIZE, ALL),
+        wear: before => {
+          const { character, ...others } = lookOf(before, whose)
+          if (isOn(lookOf(before, whose))) return withLook(before, whose, isCharacter ? {} : withoutThese(others, slots))
+
+          return withLook(before, whose, isCharacter ? costume : { ...others, ...costume })
+        },
+      }]
+    }).sort((one, other) => Number('wornBy' in other) - Number('wornBy' in one))
   if (tab === 'sets')
     return setsFor(who).map(({ key, name, look: set }) => ({ key, name, isOn: idOf(set) === idOf(look), picture: () => alone(who, set, CARD_SIZE, ALL), wear: before => withLook(before, who, set) }))
 
-  return Object.entries(RACKS[tab]).map(([id, { name }]) => ({
+  return Object.entries(RACKS[tab]).filter(([id]) => isHere(id) && (tab !== 'character' || mayBe(id, who))).map(([id, { name }]) => ({
     key: `${tab}-${id}`,
     name,
     isOn: look[tab] === id,
-    picture: () => alone(who, { [tab]: id }, CARD_SIZE, tab === 'hat' ? HEAD : REST),
+    picture: () => alone(who, { [tab]: id }, CARD_SIZE, tab === 'hat' ? HEAD : tab === 'character' ? ALL : REST),
     wear: before => withLook(before, who, withThis(lookOf(before, who), tab, id)),
   }))
+}
+
+/** The sets there are, each with how much of what is in it, in the order of their names. */
+export type Set = { id: string; costumes: number; teams: number; characters: number; animations: number }
+export const setsNow = (): Set[] => {
+  const [{ own, broken }, taught] = [hungNow(), taughtNow()]
+  const ids = [...new Set([...own, ...broken, ...taught.own, ...taught.broken].map(({ set }) => set))].filter(set => set !== '').sort((a, b) => a.localeCompare(b))
+
+  return ids.map(id => {
+    const its = own.filter(({ set }) => set === id)
+    const characters = its.filter(({ slots }) => slots[0] === 'character').length
+    const teams = its.filter(({ isTeam }) => isTeam).length
+
+    return { id, teams, characters, costumes: its.length - teams - characters, animations: taught.own.filter(({ set }) => set === id).length }
+  })
 }
 
 /** Something at random for all six: mostly a hat and clothes, and now and then something more. */
 export const surprise = (): Everyone => {
   const any = (slot: Slot, chance: number): Look => {
-    const ids = Object.keys(RACKS[slot])
+    const ids = Object.keys(RACKS[slot]).filter(id => setOf(id) === '')
     return Math.random() < chance ? { [slot]: ids[Math.floor(Math.random() * ids.length)] } : {}
   }
   const look = (): Look => ({ ...any('hat', 0.9), ...any('clothes', 0.9), ...any('accessory', 0.45) })

@@ -137,7 +137,7 @@ const sprouts = (t: number): void => {
 /** From the feet up, and with his hat last. */
 const SLABS = [[44, 48], [40, 44], [36, 40], [32, 36], [-20, 32]] as const
 const buildsUp = (t: number): void => {
-  if (t >= 27) return him({ squash: 2 * arc(t, 31, 37), look: t < 31 ? 'shut' : 'open' })
+  if (t >= 27) return him({ squash: paint.isCoarse ? 0 : 2 * arc(t, 31, 37), look: t < 31 ? 'shut' : 'open' })
   SLABS.forEach(([top, low], i) => {
     const near = along(t, i * 5, i * 5 + 4)
     if (near === 0) return

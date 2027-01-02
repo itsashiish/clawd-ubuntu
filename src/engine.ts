@@ -15,24 +15,31 @@ import { frame, HEIGHT, HELPER_WIDTH, JUMP, PER_COLUMN, PER_ROW, WIDTH } from '.
 import type { Part, Shown } from '../busy-clawd/hooks/scenes'
 import { STILL_RED, stillPage } from '../busy-clawd/hooks/trying'
 import { there } from './own'
-import { hangs, LANDED, lands } from './held'
+import { carried, hangs, LANDED, lands } from './held'
 import type { Held } from './held'
+import { hisCharacterOf, characterOf } from '../busy-clawd/hooks/characters'
+import { IDLE } from '../busy-clawd/hooks/idles'
+import { heart, PETTED } from './petting'
 import { closer, inARow } from './stand'
 import type { Plan } from './stand'
 
 export { everyoneFrom, favouritesFrom, isSameEveryone, NOBODY } from '../busy-clawd/hooks/wardrobe'
 export { ARRIVALS, nextArrival } from '../busy-clawd/hooks/arrivals'
 export { CREWS } from './crews'
-export { hang, hungNow, readOwn, there } from './own'
+export { fileNamed, freshNow, hang, hungNow, learn, mayBe, readOwn, setNamed, taughtNow, there } from './own'
+export { stroking } from './petting'
+export { readWords } from './thoughts'
 export { MOST_TEXT } from '../busy-clawd/hooks/format'
 export { isTwelve, nextAt, NO_PLANS, outfitNow, PLANS, said, stepped, TIMES, wearsAt } from './plans'
-export { asTheyCame, DIALS_HERE, dialsFrom, isMove, movesFrom, SHELVES, tickMove, tickNoMoves } from './moves'
+export { asTheyCame, DIALS_HERE, dialsFrom, isMove, movesFrom, shelvesNow, tickMove, tickNoMoves } from './moves'
 export { MOST_HELPERS } from '../busy-clawd/hooks/scenes'
 export { FRAME_MS, HEIGHT, HELPER_WIDTH, WIDTH }
 export { Brain } from './brain'
 export { isStand, planFor, STANDS } from './stand'
-export { alone, cardsOf, namesOf, nameOf, photoOf, RACKS, SEATS, TABS, PARTS, lookOf, titleOf, withLook, isDressed, idOfAll, surprise } from './figures'
+export { alone, cardsOf, namesOf, nameOf, photoOf, RACKS, SEATS, TABS, PARTS, lookOf, titleOf, withLook, isDressed, idOfAll, setsNow, surprise } from './figures'
 
+/** Frames he stands there before he shows something new. */
+const SHOWS_AFTER = 30
 type Mini = Live['helpers'][number]
 /** Where a mini is, from the left side of his drawing: on which side of him, and on its way from one place to another. */
 type Seat = { isRight: boolean; at: number; from: number; to: number; walked: number }
@@ -70,6 +77,12 @@ export class Clawd {
   held: Held | undefined
   /** How far the minis are ducked behind the message box, in frames, whether they are going down, and he with them. */
   ducked = { by: 0, isDown: false, isHimToo: false }
+
+  /** An animation he was just given, and for how many frames he could have shown it. */
+  newest: { id: string; t: number } | undefined
+
+  /** While the pointer strokes him: for how many frames, and how many frames ago it last did. */
+  petted: { t: number; ago: number } | undefined
 
   /** `plan` is where everyone stands, or for how many minis there is room to his left. */
   constructor(doing: Doing, everyone: Everyone, plan: Plan | number, arrives?: number, { chosen, dials, isTwelve }: Manner = AS_HE_COMES) {
@@ -172,12 +185,34 @@ export class Clawd {
     this.ducked = { by: isDown ? 0 : DUCK, isDown, isHimToo }
   }
 
+  // ---- Stroked ----
+
+  /** The pointer goes over him, to and fro. He shuts his eyes for as long as it does, and begins nothing else meanwhile. */
+  pet(): void {
+    if (this.petted === undefined) this.petted = { t: 0, ago: 0 }
+    else this.petted.ago = 0
+  }
+
+  /** What he has just begun to do in thought, asked for once. */
+  takeDid(): number | undefined {
+    const { did } = this.live
+    delete this.live.did
+
+    return did
+  }
+
+  /** Whether somebody else is in his place. */
+  get isCharacter(): boolean {
+    return hisCharacterOf(this.live.outfit) !== undefined
+  }
+
   // ---- Held by the pointer ----
 
   /** Picked up. Whatever he was passing the time with is over, and his minis go down until he has a place again. */
   lift(): void {
     const { live } = this
     delete live.idle
+    delete this.petted
     live.untilIdle = Math.max(live.untilIdle, 100)
     this.way = undefined
     this.held = { t: 0, by: 0, speed: 0, x: 0, y: 0, isLetGo: false, isAsleep: ['sleep', 'nap', 'flop'].includes(live.scene) }
@@ -216,7 +251,12 @@ export class Clawd {
 
   /** One frame of all of that. Answers whether anything moved. */
   go(isStill: boolean): boolean {
-    const { way, trip, ducked, isDucking, held } = this
+    const { way, trip, ducked, isDucking, held, petted } = this
+    if (petted !== undefined) {
+      petted.t += 1
+      this.live.untilIdle = Math.max(this.live.untilIdle, 20)
+      if (++petted.ago > PETTED.lingers) delete this.petted
+    }
     if (held !== undefined) {
       held.t += 1
       if (held.landed !== undefined && ++held.landed > LANDED) {
@@ -240,7 +280,7 @@ export class Clawd {
     const isWalking = [...this.seats.values()].some(({ walked }) => walked < WALK)
     this.seat(isStill)
 
-    return isDucking || held !== undefined || trip !== undefined || way !== undefined || isWalking || [...this.seats.values()].some(({ walked }) => walked < WALK)
+    return isDucking || petted !== undefined || held !== undefined || trip !== undefined || way !== undefined || isWalking || [...this.seats.values()].some(({ walked }) => walked < WALK)
   }
 
   get isOnTheMove(): boolean {
@@ -303,6 +343,9 @@ export class Clawd {
     const down = (ducked.by / DUCK) ** 2
     const helpers = all.map(helper => {
       const walked = this.seats.get(helper.id)?.walked ?? WALK
+      // A character goes down and comes up in its own way, whatever its laptop does.
+      const its = down > 0 ? characterOf(helper.wears) : undefined
+      if (its !== undefined) return { ...helper, place: this.placeOf(helper), drop: Math.max(helper.drop ?? 0, down * TALL), ...((down >= 1 || !this.seats.has(helper.id)) && { isHidden: true }), acts: { is: 'leaves' as const, t: down * its.lasts('leaves'), from: [0, 0] as const } }
 
       return { ...helper, ...(!this.seats.has(helper.id) && { isHidden: true }), place: this.placeOf(helper), stride: walked < WALK && !isStill ? 1 + (Math.floor(walked / 3) % 2) : 0, ...(down > 0 && { drop: Math.max(helper.drop ?? 0, down * TALL) }) }
     })
@@ -310,12 +353,26 @@ export class Clawd {
     const glance = this.glance()
     if (this.held !== undefined) return this.drawHeld(this.held, helpers, isStill)
     if (glance !== 0) this.lookOver(glance)
+    if (this.petted !== undefined) this.enjoy()
     const between = isStill ? stillOf(live) : betweenOf(live)
     const drop = (ducked.isHimToo && down > 0 ? Math.max(dropOf(live), down * HEIGHT) : dropOf(live)) - this.height
     const parts = frame(live.scene, isStill ? stillTimeOf(live) : timeOf(live), live.computer, shown, { helpers, room }, drop, isStill ? undefined : idleOf(live), !isStill && live.lids.shut > 0, between)
-    if (glance !== 0) delete clicked.him
+    if (glance !== 0 || this.petted !== undefined) delete clicked.him
+    if (this.petted !== undefined) parts.push(...heart(this.petted.t, room * HELPER_WIDTH, drop, isStill))
 
     return parts
+  }
+
+  /** His eyes are shut for it, wherever he was looking. */
+  enjoy(): void {
+    const shut = (left: number, y: number, gap: number): boolean => {
+      delete clicked.him
+      eyes(left, y, 'shut', gap)
+      clicked.him = shut
+
+      return true
+    }
+    clicked.him = shut
   }
 
   /** Hanging there, or just landed. His minis are left where he was, on their way down. */
@@ -324,7 +381,10 @@ export class Clawd {
     // He himself is far down behind the message box in that one.
     const minis = this.ducked.by >= DUCK || isStill ? [] : frame('idle', 0, 0, undefined, { helpers, room }, HEIGHT * 2).filter(([, y]) => y < HEIGHT).map(([x, y, w, h, color]): Part => [x - held.x, y - held.y, w, h, color])
     delete clicked.him
-    const pose = held.landed === undefined ? hangs(held, isStill) : lands(held, ((held.ducks ?? 0) / DUCK) ** 2 * HEIGHT)
+    const down = ((held.ducks ?? 0) / DUCK) ** 2 * HEIGHT
+    const instead = hisCharacterOf(live.outfit)
+    if (instead !== undefined) return [...minis, ...carried(instead, held, room * HELPER_WIDTH, down, isStill)]
+    const pose = held.landed === undefined ? hangs(held, isStill) : lands(held, down)
 
     return [...minis, ...pose(live.outfit, room * HELPER_WIDTH, !isStill && live.lids.shut > 0)]
   }
@@ -357,11 +417,27 @@ export class Clawd {
     return true
   }
 
+  /** Somebody has just given him a new animation. He does it once as soon as he has nothing else to do and is looked at. */
+  showOff(id: string): void {
+    this.newest = { id, t: 0 }
+  }
+
+  private showNewest(newest: { id: string; t: number }): void {
+    const { live } = this
+    const isCalm = live.scene === 'idle' && live.wanted === 'idle' && [live.idle, live.show, live.stop, live.swap, live.off, live.arriving, live.silly, this.held, this.trip, this.way, this.petted].every(one => one === undefined) && !this.isDucking && !this.isAsking
+    newest.t = isCalm ? newest.t + 1 : 0
+    if (newest.t < SHOWS_AFTER) return
+    this.newest = undefined
+    const which = IDLE.turns.findIndex(({ id, isGone }) => id === newest.id && isGone !== true)
+    if (which !== -1 && !this.isCharacter) live.idle = { which, t: 0, free: live.helpers.length === 0 ? this.room * HELPER_WIDTH : 0 }
+  }
+
   /** One thirtieth of a second. Answers whether there is anything new to paint. */
   step(isWatched: boolean, isStill: boolean): boolean {
     const { live, room } = this
     this.frames = (this.frames + 1) % FRAMES_PER_TICK
     if (this.isAsking && !isStill) this.ask()
+    if (this.newest !== undefined && isWatched && !isStill) this.showNewest(this.newest)
     // For the clock he has while he is out of usage.
     live.now = Date.now()
     if (this.frames === 0) tick(live, isWatched && !isStill, this.walk)

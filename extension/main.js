@@ -13,10 +13,12 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {PACKAGE_VERSION} from 'resource:///org/gnome/shell/misc/config.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {Brain, Clawd, FRAME_MS, HEIGHT, nextArrival, outfitNow, planFor, STANDS, WIDTH} from './clawd.js';
-import {COSTUMES_DIR, isFirstHello, isHidden, readArrival, readSettings, SETTINGS_DIR, writeArrival, writeSettings} from './settings.js';
+import {Brain, Clawd, FRAME_MS, freshNow, HEIGHT, nextArrival, outfitNow, planFor, STANDS, stroking, WIDTH} from './clawd.js';
+import {ANIMATIONS_DIR, COSTUMES_DIR, HOUR, inFolder, isFirstHello, isHidden, MOST_SETS, readArrival, readSettings, SETTINGS_DIR, writeArrival, writeSettings} from './settings.js';
 
 /** Milliseconds he takes to step aside for his computer, which only a large one has to. */
 const ASIDE = 420;
@@ -127,6 +129,7 @@ class Companion {
         /** What is in his way, as [from, to] along the message box: what he keeps off, and what was seen last. */
         this._spots = this._seen = [];
         this._greeting = null;
+        this._strokes = stroking();
         this._watch();
     }
 
@@ -355,11 +358,15 @@ class Companion {
     _sendAway() {
         this._hide();
         this._stop();
-        if (this._backSoon)
-            return;
-        this._backSoon = this._after(Math.max(500, this._extension.settings.hiddenUntil - Date.now() + 200), () => {
+        // It may be over sooner than it was before.
+        this._drop(this._backSoon);
+        // Looked at now and then, since a timer stands still while the laptop sleeps.
+        this._backSoon = this._after(Math.max(500, Math.min(30_000, this._extension.settings.hiddenUntil - Date.now() + 200)), () => {
             this._backSoon = 0;
-            this._say('again');
+            if (isHidden(this._extension.settings))
+                this._sendAway();
+            else
+                this._say('again');
         });
     }
 
@@ -545,7 +552,9 @@ class Companion {
     }
 
     _pulled(event) {
-        if (!this._grip || this._grip.isOver)
+        if (!this._grip)
+            return this._stroked(event);
+        if (this._grip.isOver)
             return Clutter.EVENT_PROPAGATE;
         const coords = event.get_coords();
         if (this._grip.isUp) {
@@ -557,6 +566,14 @@ class Companion {
         if (far >= St.Settings.get().drag_threshold && this._canLift)
             this._lift(coords);
         return Clutter.EVENT_STOP;
+    }
+
+    /** The pointer goes over him with no button down. To and fro, that strokes him. */
+    _stroked(event) {
+        const [isIn, x] = this._stage.transform_stage_point(...event.get_coords());
+        if (isIn && this._canLift && this._clawd.isHim(x / this._stage.unit) && this._strokes.at(x / this._stage.unit, now()))
+            this._clawd.pet();
+        return Clutter.EVENT_PROPAGATE;
     }
 
     /** Not on his way in, or anywhere else, and only where he can be seen. */
@@ -700,7 +717,7 @@ class Companion {
         const {settings, isOnline} = this._extension;
         const hour = GLib.DateTime.new_now_local().get_hour();
         // While something is scheduled it takes the place of what was picked.
-        const wishes = {...settings, outfit: outfitNow(settings.plan, settings.outfit, Date.now()), isRoom: (this._clawd?.room ?? 0) >= AT_THE_BAR};
+        const wishes = {...settings, outfit: outfitNow(settings.plan, settings.outfit, Date.now()), isRoom: (this._clawd?.room ?? 0) >= AT_THE_BAR, did: this._clawd?.takeDid()};
         return this._brain.now(now(), isOnline, wishes, hour >= 23 || hour < 5);
     }
 
@@ -719,7 +736,7 @@ class Companion {
         this._place(false);
         this._stage.paintParts(this._clawd.parts);
         if (isFirstHello())
-            Main.notify('Clawd is here', 'Click him and he waves. Right-click him for his wardrobe and his settings.');
+            Main.notify('Clawd is here', 'Click him and he waves. Right-click him for his wardrobe and his settings, or to hide him for a while.');
     }
 
     /** What he may do of all he can, and how often. */
@@ -793,16 +810,20 @@ class Companion {
                 // Or a quick pull would be over the page before he has noticed.
                 this._grab = global.stage.grab(this._stage);
             }
+            this._strokes.stop();
+            const at = event.get_coords();
             this._clawd.press(x / this._stage.unit, y / this._stage.unit, button, !this._isLively(),
-                () => this._extension.openWardrobe(this._window));
+                () => this._extension.openMenu(this._window, at));
         }
         return Clutter.EVENT_STOP;
     }
 
     /** Something was picked in the wardrobe. */
-    resettle() {
+    resettle(added) {
         this._tellWishes();
         this._clawd?.mind(this._manner);
+        if (added)
+            this._clawd?.showOff(added);
         if (isHidden(this._extension.settings))
             return this._sendAway();
         if (this._backSoon) {
@@ -871,24 +892,50 @@ export default class ClawdChat {
         this._networkId = this._network.connect('network-changed', (_, isOnline) => (this.isOnline = isOnline));
 
         const dir = Gio.File.new_for_path(SETTINGS_DIR);
-        // Costumes of one's own are in a folder in it, which may only come to be there later.
-        GLib.mkdir_with_parents(COSTUMES_DIR, 0o700);
-        this._monitors = [dir, Gio.File.new_for_path(COSTUMES_DIR)].map(folder => folder.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null));
-        this._monitors.forEach(monitor => monitor.connect('changed', () => {
-            if (this._readId)
-                return;
-            this._readId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
-                this._readId = 0;
-                this.settings = readSettings();
-                this._companions.forEach(one => one.resettle());
-                return GLib.SOURCE_REMOVE;
-            });
-        }));
+        // What somebody made is in two folders in it, which may only come to be there later.
+        [COSTUMES_DIR, ANIMATIONS_DIR].forEach(path => GLib.mkdir_with_parents(path, 0o700));
+        this._monitors = new Map();
+        this._follow([dir.get_path(), COSTUMES_DIR, ANIMATIONS_DIR]);
+        this._followSets();
 
         global.display.connectObject(
             'window-created', (_, window) => this._meet(window),
             'notify::focus-window', () => this._companions.forEach(one => one.refocus()), this);
         global.get_window_actors().forEach(actor => this._meet(actor.meta_window));
+    }
+
+    /** Something changed in one of these, and a moment after the last of it everything is read again. */
+    _follow(paths) {
+        for (const path of paths) {
+            if (this._monitors.has(path))
+                continue;
+            const monitor = Gio.File.new_for_path(path).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+            monitor.connect('changed', () => {
+                if (this._readId)
+                    GLib.source_remove(this._readId);
+                this._readId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
+                    this._readId = 0;
+                    this._followSets();
+                    this.settings = readSettings();
+                    const added = freshNow();
+                    this._companions.forEach(one => one.resettle(added));
+                    return GLib.SOURCE_REMOVE;
+                });
+            });
+            this._monitors.set(path, monitor);
+        }
+    }
+
+    /** Each set is a folder of its own, which comes and goes. */
+    _followSets() {
+        const sets = [COSTUMES_DIR, ANIMATIONS_DIR].flatMap(path => inFolder(Gio.File.new_for_path(path)).folders.slice(0, MOST_SETS).map(set => `${path}/${set}`));
+        for (const [path, monitor] of this._monitors) {
+            if (path.startsWith(`${SETTINGS_DIR}/`) && ![COSTUMES_DIR, ANIMATIONS_DIR, ...sets].includes(path)) {
+                monitor.cancel();
+                this._monitors.delete(path);
+            }
+        }
+        this._follow(sets);
     }
 
     /**
@@ -959,13 +1006,47 @@ export default class ClawdChat {
         if (stand === this.settings.stand)
             return;
         // Whatever the wardrobe has changed in the meantime stays.
-        this.settings = {...readSettings(), stand};
+        this._keep({stand});
+    }
+
+    _keep(what) {
+        this.settings = {...readSettings(), ...what};
         writeSettings(this.settings);
     }
 
     dismiss(pid) {
         this._companions.get(pid)?.destroy();
         this._companions.delete(pid);
+    }
+
+    /** What a right-click on him offers. */
+    openMenu(window, [x, y]) {
+        this._closeMenu();
+        Main.layoutManager.setDummyCursorGeometry(x, y, 0, 0);
+        const menu = new PopupMenu.PopupMenu(Main.layoutManager.dummyCursor, 0, St.Side.BOTTOM);
+        menu.addAction('Wardrobe and settings', () => this.openWardrobe(window));
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        menu.addAction('Hide for 30 minutes', () => this.hideFor(HOUR / 2));
+        menu.addAction('Hide for an hour', () => this.hideFor(HOUR));
+        menu.actor.add_style_class_name('background-menu');
+        menu.actor.hide();
+        Main.uiGroup.add_child(menu.actor);
+        this._menus = new PopupMenu.PopupMenuManager(Main.layoutManager.dummyCursor);
+        this._menus.addMenu(menu);
+        this._menu = menu;
+        // He may go behind another window, or Claude may be closed meanwhile.
+        menu.open(BoxPointer.PopupAnimation.FULL);
+    }
+
+    _closeMenu() {
+        this._menu?.destroy();
+        this._menu = this._menus = null;
+    }
+
+    /** He comes back by himself once that is over. */
+    hideFor(ms) {
+        this._keep({hiddenUntil: Date.now() + ms});
+        this._companions.forEach(one => one.resettle());
     }
 
     openWardrobe(window) {
@@ -1010,6 +1091,7 @@ export default class ClawdChat {
 
     disable() {
         global.display.disconnectObject(this);
+        this._closeMenu();
         [...this._waiting.keys()].forEach(window => this._forget(window));
         this._companions.forEach(one => one.destroy());
         this._companions = this._waiting = null;

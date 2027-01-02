@@ -123,7 +123,7 @@ class Setup {
             install: ['Clawd', 'He stands on the message box of the Claude desktop app and acts out what Claude is doing, in Chat and in Duet.', 'Put Clawd on'],
             gone: ['Clawd is off', 'You installed him from the terminal. Run install.sh there to put him back.', ''],
             switch: ['Clawd is switched off', 'He is switched off in GNOME’s Extensions app. His outfits and settings are still there.', 'Switch him on'],
-            back: ['Clawd is having a break', 'You asked him to stay away for an hour. He comes back by himself.', 'Bring him back'],
+            back: ['Clawd is having a break', 'You asked him to stay away for a while. He comes back by himself.', 'Bring him back'],
             restart: ['One restart to go', 'Restart the laptop, then open Claude. Logging out isn’t enough the first time.', 'Restart…'],
             update: ['An update is here', `You have ${has}, and this is ${brings}. His outfits and settings stay.`, 'Update Clawd'],
             wardrobe: ['Clawd is on', 'Open Claude and he’s on the message box. Click him and he waves, or drag him somewhere else. Right-click him for his wardrobe.', 'Open his wardrobe'],

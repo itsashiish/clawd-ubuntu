@@ -5,6 +5,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$HERE/.."; T="$(mkte
 V="$(python3 -c "import json;print(json.load(open('$ROOT/extension/metadata.json'))['version-name'])")"
 D="$T/usr/share/clawd-ubuntu"; mkdir -p "$D/extension" "$T/DEBIAN" "$T/usr/share/applications" "$T/usr/share/icons/hicolor/scalable/apps" "$T/usr/share/doc/clawd-ubuntu"
 find "$ROOT/extension" -maxdepth 1 -type f -exec install -m644 -t "$D/extension" {} +
+mkdir -p "$D/extension/words"; install -m644 -t "$D/extension/words" "$ROOT"/extension/words/*.json
 install -m755 "$ROOT/install.sh" "$ROOT/uninstall.sh" "$D/"; install -m644 "$HERE/setup.js" "$D/"
 install -m644 "$HERE/io.github.itsashiish.ClawdSetup.desktop" "$T/usr/share/applications/"
 install -m644 "$HERE/clawd-ubuntu.svg" "$T/usr/share/icons/hicolor/scalable/apps/"

@@ -21,7 +21,7 @@ bar "Everything it needs is there"
 
 mkdir -p "$KEEP" "$(dirname "$TO")"
 # Copied beside it first, so that a copy that fails leaves the old one as it was.
-NEW="$TO.new"; mkdir -p "$NEW"; cp "$HERE"/extension/* "$HERE/uninstall.sh" "$NEW/"
+NEW="$TO.new"; mkdir -p "$NEW"; cp -r "$HERE"/extension/* "$HERE/uninstall.sh" "$NEW/"
 IS_UPDATE=; if [ -d "$TO" ]; then IS_UPDATE=1; mv "$TO" "$KEEP/previous-version-$(date +%s)"; fi
 # Only the version before this one is kept.
 { ls -d "$KEEP"/previous-version-[0-9]* 2>/dev/null || true; } | sort -V | head -n -1 | while IFS= read -r OLD; do rm -rf "$OLD"; done

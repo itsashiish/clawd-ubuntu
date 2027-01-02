@@ -4,7 +4,10 @@
  */
 import type { Look } from '../busy-clawd/types'
 import { him } from '../busy-clawd/hooks/idles'
-import { clicked, LEFT, paint } from '../busy-clawd/hooks/pixels'
+import { INSTEAD_AT } from '../busy-clawd/hooks/scenes'
+import type { Actor } from '../busy-clawd/hooks/characters'
+import type { HisMoment } from '../busy-clawd/hooks/format'
+import { clicked, HEIGHT, LEFT, paint, WIDTH, within } from '../busy-clawd/hooks/pixels'
 import type { Part } from '../busy-clawd/hooks/pixels'
 import { dress, sew } from '../busy-clawd/hooks/wardrobe'
 
@@ -57,4 +60,14 @@ export const lands = ({ landed = 0, isAsleep }: Held, down: number): Drawn => {
   const squash = landed <= 3 ? 7 : Math.round(7 * Math.cos((p - 0.27) * 5.4) * (1 - p) ** 1.2)
 
   return drawn({ look: isAsleep || landed < 4 ? 'shut' : 'happy', squash, left: -Math.round(squash / 3), right: -Math.round(squash / 3), slid: squash > 3 ? [-1, -1, 1, 1] : [0, 0, 0, 0] }, -down)
+}
+/** Somebody else in his place has only its own pictures, so it swings as it is, and hops once as it lands. */
+export const carried = (who: Actor<HisMoment>, { t, by, landed }: Held, origin: number, down: number, isStill: boolean): Part[] => {
+  Object.assign(paint, { parts: [], origin: origin + LEFT, drop: down, isBlinking: false, into: 1, lean: 0, shrug: 0, raised: [0, 0], dip: 0, turned: 0, window: undefined })
+  const up = landed !== undefined ? Math.round(4 * Math.abs(Math.sin((landed / LANDED) * Math.PI)) * (1 - landed / LANDED)) : UP
+  const acting = who.has('clicked') && landed === undefined && t < who.lasts('clicked') * 3 ? { is: 'clicked' as const, t: t / 3, from: [0, 0] as const } : undefined
+  within(-LEFT, 0, WIDTH - LEFT, HEIGHT, () => who.draw(INSTEAD_AT + (isStill || landed !== undefined ? 0 : Math.round(-by)), HEIGHT - up, acting))
+  paint.drop = 0
+
+  return paint.parts
 }

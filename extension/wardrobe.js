@@ -37,9 +37,9 @@ button.clawd-move > overlay > box > label, button.clawd-move.clawd-on > overlay 
 /** Who stands where on the stage: in the same order as in the picture of a team, with him in the middle. */
 const LINE_UP = [1, 2, 3, 0, 4, 5];
 /** What hangs in the tabs that a search goes through. */
-const SEARCHED = ['crews', 'hat', 'clothes', 'accessory'];
+const SEARCHED = ['crews', 'hat', 'clothes', 'accessory', 'character'];
 /** A little head for each tab, with something from it on. */
-const HEADS = {favourites: {accessory: 'hearts'}, crews: {hat: 'pirate', accessory: 'patch'}, sets: {hat: 'chef', clothes: 'apron'}, hat: {hat: 'crown'}, clothes: {clothes: 'hero'}, accessory: {accessory: 'shades'}, own: {hat: 'propeller', accessory: 'pencil'}};
+const HEADS = {favourites: {accessory: 'hearts'}, crews: {hat: 'pirate', accessory: 'patch'}, sets: {hat: 'chef', clothes: 'apron'}, hat: {hat: 'crown'}, clothes: {clothes: 'hero'}, accessory: {accessory: 'shades'}, character: {character: 'robot'}, own: {hat: 'propeller', accessory: 'pencil'}};
 const TALL_HEAD = [-15, -27, 30, 18];
 const BARE_HEAD = [-15, -22, 30, 18];
 const PLACES = {
@@ -51,12 +51,13 @@ const PLACES = {
 class Wardrobe {
     constructor(app) {
         this.kept = readSettings();
-        this.view = {tab: 'crews', who: 0, part: 'everyone'};
+        this.view = {tab: 'crews', who: 0, part: 'everyone', set: ''};
         this.sought = '';
         // Until the window knows how wide it is, everyone is small, since nobody makes it smaller than they need.
         this.isSmall = true;
 
         this.stack = new Adw.ViewStack({vexpand: true});
+        this.own = new Costumes(this);
         this.stack.add_titled_with_icon(this.dressing(), 'wardrobe', 'Wardrobe', 'avatar-default-symbolic');
         this.pages = {schedule: new Schedule(this), moves: new Moves(this)};
         this.stack.add_titled_with_icon(this.pages.schedule.widget, 'schedule', 'Schedule', 'alarm-symbolic');
@@ -202,7 +203,6 @@ class Wardrobe {
                 this.wear(card.wear(this.worn));
         });
         this.none = new Adw.StatusPage({css_classes: ['compact'], vexpand: true});
-        this.own = new Costumes(this);
         this.top = box({orientation: COLUMN}, this.house, this.tabRow, this.above);
         this.inside = box({orientation: COLUMN}, this.none, this.own.widget, this.shelf);
         this.scroll = new Gtk.ScrolledWindow({vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER, child: this.inside});
@@ -284,11 +284,12 @@ class Wardrobe {
         const {kept: {favourites}, worn: outfit, view, sought} = this;
         if (!sought)
             return cardsOf(outfit, favourites, view);
-        return SEARCHED.flatMap(tab => cardsOf(outfit, favourites, {...view, tab})).filter(card => sought.split(/\s+/).every(word => card.name.toLowerCase().includes(word)));
+        return SEARCHED.flatMap(tab => cardsOf(outfit, favourites, {...view, tab, isAll: true})).filter(card => sought.split(/\s+/).every(word => card.name.toLowerCase().includes(word)));
     }
 
     show() {
-        const {kept: {favourites}, worn: now, view: {tab, who, part}, sought, isSmall} = this;
+        const {kept: {favourites}, worn: now, view, sought, isSmall} = this;
+        const {tab, who, part} = view;
         const wornBy = one => [...new Set(namesOf(lookOf(now, one)))].join(', ') || 'nothing on';
         this.actors.forEach(actor => actor.wear(lookOf(now, actor.who), actor.who === 0 ? (isSmall ? 3 : 4) : isSmall ? 1 : 2, true));
         this.people.forEach(({who: one, made}) => {
@@ -310,30 +311,32 @@ class Wardrobe {
         this.bare.sensitive = isOn;
         this.bare.tooltip_text = `Undress ${titleOf(who)}`;
 
-        const cards = this.cards();
         const isOwn = sought === '' && tab === 'own';
+        // Before its shelf, since the set that was open may be gone.
+        this.own.widget.visible = isOwn;
+        if (isOwn)
+            this.own.show(isSmall);
+        const cards = this.cards();
         const isForAll = sought !== '' || tab === 'favourites' || tab === 'crews';
         this.tabRow.visible = sought === '';
         this.tabs.forEach(({id, label, made}) => { turnOn(made, id === tab); name(made, id === tab ? `${label}, open` : label); });
         const hasTeams = (isForAll || (isOwn && cards.some(card => 'wornBy' in card))) && cards.length > 0 && (sought === '' || cards.some(({key}) => key.startsWith('crew-')));
-        const label = TABS.find(([id]) => id === tab)[1];
-        this.own.widget.visible = isOwn;
-        this.own.show(isSmall);
+        const label = isOwn && view.set ? view.set : TABS.find(([id]) => id === tab)[1];
         this.title.label = sought ? `${cards.length} found` : isForAll || hasTeams ? label : `${label} for ${who === 0 ? 'Clawd' : `mini ${who}`}`;
         this.above.visible = cards.length > 0;
         this.parts.visible = hasTeams;
         this.parts.active_name = part;
         this.hint.visible = !hasTeams;
-        this.hint.label = 'Pick someone on the stage to dress them';
+        this.hint.label = tab === 'character' && !sought ? 'Takes their place, and wears nothing' : 'Pick someone on the stage to dress them';
         this.none.visible = cards.length === 0;
         this.inside.valign = cards.length === 0 && !isOwn ? Gtk.Align.FILL : Gtk.Align.START;
         this.none.vexpand = !isOwn;
         this.none.icon_name = sought ? 'system-search-symbolic' : isOwn ? null : 'non-starred-symbolic';
-        this.none.title = sought ? 'Nothing by that name' : isOwn ? 'Make your own' : 'No favourites yet';
-        this.none.description = isOwn ? 'A costume is a small file with a drawing in it. Claude can write one for you.' : sought ? `Nothing here is called “${GLib.markup_escape_text(this.entry.text.trim(), -1)}”.` : 'Dress them up, then press the star on the message box.';
+        this.none.title = sought ? 'Nothing by that name' : isOwn ? (view.set ? 'Nothing to wear in it' : 'Make your own') : 'No favourites yet';
+        this.none.description = isOwn ? (view.set ? 'What is in this set is on the Moves page.' : 'A costume is a small file with a drawing in it. Claude can write one for you, and others share theirs.') : sought ? `Nothing here is called “${GLib.markup_escape_text(this.entry.text.trim(), -1)}”.` : 'Dress them up, then press the star on the message box.';
 
         // The same shelf as before only marks something else, and stays where it was scrolled to.
-        const hangs = `${sought}/${tab}/${isForAll && !sought ? '' : who}/${cards.map(({key}) => key).join()}`;
+        const hangs = `${sought}/${tab}/${isOwn ? view.set : ''}/${isForAll && !sought ? '' : who}/${cards.map(({key}) => key).join()}`;
         if (hangs !== this.hangs) {
             this.hangs = hangs;
             this.shelf.remove_all();
@@ -353,12 +356,12 @@ class Wardrobe {
     }
 
     /** One thing on the shelf, with a badge for when it is worn. */
-    card({key, name: label, picture, file}) {
+    card({key, name: label, picture, file, set}) {
         const badge = new Gtk.Label({css_classes: ['clawd-badge'], halign: END, valign: Gtk.Align.START, visible: false, can_target: false});
         const over = new Gtk.Overlay({child: box({orientation: COLUMN, spacing: 8}, paint(picture()), new Gtk.Label({label, wrap: true, justify: Gtk.Justification.CENTER, max_width_chars: 14, natural_wrap_mode: Gtk.NaturalWrapMode.WORD}))});
         over.add_overlay(badge);
         if (file) {
-            const remove = button(null, () => this.own.remove(file), {icon_name: 'user-trash-symbolic', css_classes: ['flat', 'circular', 'clawd-remove', 'dim-label'], halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: `Remove ${label}`});
+            const remove = button(null, () => this.own.remove(file, {set}), {icon_name: 'user-trash-symbolic', css_classes: ['flat', 'circular', 'clawd-remove', 'dim-label'], halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: `Remove ${label}`});
             name(remove, `Remove ${label}`);
             over.add_overlay(remove);
         }
@@ -371,6 +374,8 @@ class Wardrobe {
     look(next) {
         Object.assign(this.view, next);
         this.show();
+        // All of it, since a line that moves up may leave a bit of itself behind.
+        this.outside.queue_draw();
     }
 
     // ---- How he behaves ----
@@ -419,13 +424,15 @@ class Wardrobe {
             row('minis', 'Minis help out', 'One for each search, file or app step, and all five for Research'),
             row('company', 'Minis keep him company', 'They stay beside him while he waits'));
 
-        this.rest = new Gtk.Button({valign: CENTER});
-        this.rest.connect('clicked', () => this.change({hiddenUntil: isHidden(this.kept) ? 0 : Date.now() + HOUR}));
-        this.resting = new Adw.ActionRow({title: 'Hide him for an hour'});
-        this.resting.add_suffix(this.rest);
+        this.rests = [button('30 minutes', () => this.change({hiddenUntil: Date.now() + HOUR / 2})), button('An hour', () => this.change({hiddenUntil: Date.now() + HOUR}))];
+        this.rest = button('Bring him back', () => this.change({hiddenUntil: 0}));
+        this.resting = new Adw.ActionRow({title: 'Quiet time'});
+        [...this.rests, this.rest].forEach(one => this.resting.add_suffix(one));
+        name(this.rests[0], 'Hide him for 30 minutes');
+        name(this.rests[1], 'Hide him for an hour');
         group('A break', this.resting);
 
-        const thanks = new Adw.ActionRow({title: 'Drawn and animated by samyin999', subtitle: 'busy-clawd, the original. The moonwalk and the trip are by sgvirtzman-ux', subtitle_lines: 0});
+        const thanks = new Adw.ActionRow({title: 'Drawn and animated by samyin999', subtitle: 'busy-clawd, the original. The 132 thinking moves are by Clintyroo, the moonwalk and the trip by sgvirtzman-ux', subtitle_lines: 0});
         const link = new Gtk.LinkButton({uri: 'https://github.com/samyin999/busy-clawd', icon_name: 'adw-external-link-symbolic', valign: CENTER, tooltip_text: 'Open busy-clawd on GitHub'});
         thanks.add_suffix(link);
         thanks.activatable_widget = link;
@@ -495,9 +502,10 @@ class Wardrobe {
         this.stood = kept.stand;
         this.preview.queue_draw();
         const isAway = isHidden(kept);
-        this.resting.title = isAway ? 'He is having a break' : 'Hide him for an hour';
-        this.resting.subtitle = isAway ? `Back at ${GLib.DateTime.new_from_unix_local(Math.round(kept.hiddenUntil / 1000)).format('%X').replace(/^(\d+:\d+):\d+/, '$1')}` : 'He comes back by himself';
-        this.rest.label = isAway ? 'Bring him back' : 'Hide';
+        this.resting.title = isAway ? 'He is having a break' : 'Quiet time';
+        this.resting.subtitle = isAway ? `Back at ${GLib.DateTime.new_from_unix_local(Math.round(kept.hiddenUntil / 1000)).format('%X').replace(/^(\d+:\d+):\d+/, '$1')}` : 'He hides, and comes back by himself. Also with a right-click on him';
+        this.rest.visible = isAway;
+        this.rests.forEach(one => { one.visible = !isAway; });
     }
 }
 

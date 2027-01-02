@@ -1,12 +1,13 @@
-/** What is kept between sessions: outfits, favourites, switches and what is scheduled, in one small file in the home folder, and costumes of one's own in a folder beside it. */
+/** What is kept between sessions: outfits, favourites, switches and what is scheduled, in one small file in the home folder, and costumes and animations of one's own in two folders beside it. */
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {dialsFrom, everyoneFrom, favouritesFrom, hang, isStand, isTwelve, MOST_TEXT, movesFrom, NOBODY, PLANS} from './clawd.js';
+import {dialsFrom, everyoneFrom, favouritesFrom, hang, isStand, isTwelve, learn, MOST_TEXT, movesFrom, NOBODY, PLANS, readWords} from './clawd.js';
 
 export const SETTINGS_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'clawd-chat']);
-/** One file for each costume or team that somebody made, or had Claude make. */
+/** One file for each costume, team, character or animation that somebody made, or had Claude make, and a folder in there for each set. */
 export const COSTUMES_DIR = GLib.build_filenamev([SETTINGS_DIR, 'costumes']);
+export const ANIMATIONS_DIR = GLib.build_filenamev([SETTINGS_DIR, 'animations']);
 const FILE = GLib.build_filenamev([SETTINGS_DIR, 'wardrobe.json']);
 // Apart from the wardrobe's file, so that neither writes over the other.
 const ARRIVAL = GLib.build_filenamev([GLib.get_user_cache_dir(), 'clawd-chat-arrival']);
@@ -21,10 +22,24 @@ const read = path => {
     }
 };
 
-// ---- Costumes of one's own ----
+// ---- What he does in a long think ----
 
-/** So many files are looked at, by their names. */
-const MOST_FILES = 100;
+// Each is a file of its own, read when he first does it. This may run from the folder that one version of him has in there.
+const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+const WORDS_DIR = GLib.build_filenamev([GLib.path_get_basename(HERE).startsWith('version-') ? GLib.path_get_dirname(HERE) : HERE, 'words']);
+readWords(name => {
+    try {
+        return new TextDecoder().decode(GLib.file_get_contents(GLib.build_filenamev([WORDS_DIR, `${name}.json`]))[1]);
+    } catch {
+        return null;
+    }
+});
+
+// ---- Costumes and animations of one's own ----
+
+/** So many files are looked at, by their names, those in no set first, and so many sets. */
+const MOST_FILES = 400;
+export const MOST_SETS = 40;
 /** What is in one of them, if it is a file of a size that makes sense. Nobody has to have a link followed to somewhere else. */
 export const textIn = file => {
     try {
@@ -36,28 +51,43 @@ export const textIn = file => {
         return null;
     }
 };
-let hungAs = null;
-/** Hangs up what is in the folder, if anything there has changed. They are only read, and nothing in them is ever run. */
-export function readCostumes() {
-    const found = [];
+const byName = (a, b) => (a.name < b.name ? -1 : 1);
+/** What is in a folder, without what is hidden: the files that count, and the folders. */
+export function inFolder(folder) {
+    const [files, folders] = [[], []];
     try {
-        const files = Gio.File.new_for_path(COSTUMES_DIR).enumerate_children('standard::name,standard::size,standard::type,time::modified,time::modified-usec', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
-        for (let info = files.next_file(null); info !== null; info = files.next_file(null)) {
-            if (/^[^.].*\.json$/i.test(info.get_name()) && info.get_file_type() !== Gio.FileType.DIRECTORY)
-                found.push({name: info.get_name(), as: `${info.get_size()}.${info.get_attribute_uint64('time::modified')}.${info.get_attribute_uint32('time::modified-usec')}`});
+        const all = folder.enumerate_children('standard::name,standard::size,standard::type,time::modified,time::modified-usec', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        for (let info = all.next_file(null); info !== null; info = all.next_file(null)) {
+            const name = info.get_name();
+            if (name.startsWith('.'))
+                continue;
+            if (info.get_file_type() === Gio.FileType.DIRECTORY)
+                folders.push({name});
+            else if (/\.json$/i.test(name))
+                files.push({name, as: `${info.get_size()}.${info.get_attribute_uint64('time::modified')}.${info.get_attribute_uint32('time::modified-usec')}`});
         }
-        files.close(null);
+        all.close(null);
     } catch {
         // Nobody has to have any.
     }
-    found.sort((a, b) => (a.name < b.name ? -1 : 1)).splice(MOST_FILES);
-    const as = JSON.stringify(found);
-    if (as === hungAs)
-        return false;
-    hungAs = as;
-    hang(found.map(({name}) => ({name, text: textIn(Gio.File.new_for_path(`${COSTUMES_DIR}/${name}`))})));
-    return true;
+    return {files: files.sort(byName), folders: folders.sort(byName).map(({name}) => name)};
 }
+/** The files in one of the two folders and in the sets in there, if anything has changed since the last time, and what to do with them then. */
+const reader = (path, take) => {
+    let readAs = null;
+    return () => {
+        const {files, folders} = inFolder(Gio.File.new_for_path(path));
+        const found = [files.map(file => ({...file, set: ''})), ...folders.slice(0, MOST_SETS).map(set => inFolder(Gio.File.new_for_path(`${path}/${set}`)).files.map(file => ({...file, set})))].flat().slice(0, MOST_FILES);
+        const as = JSON.stringify(found);
+        if (as === readAs)
+            return;
+        readAs = as;
+        take(found.map(({name, set}) => ({name, set, text: textIn(Gio.File.new_for_path(GLib.build_filenamev([path, set, name].filter(Boolean))))})));
+    };
+};
+/** Hangs up the ones and has him learn the others. They are only read, and nothing in them is ever run. */
+const readCostumes = reader(COSTUMES_DIR, hang);
+const readAnimations = reader(ANIMATIONS_DIR, learn);
 
 // ---- Everything else ----
 
@@ -67,6 +97,7 @@ export function readSettings() {
     GLib.mkdir_with_parents(SETTINGS_DIR, 0o700);
     // First of all, since an outfit or something scheduled may be made of them.
     readCostumes();
+    readAnimations();
     isTwelve.is = look.get_string('clock-format') === '12h';
     const kept = Object(read(FILE));
     const flag = (name, usual) => (typeof kept[name] === 'boolean' ? kept[name] : usual);
@@ -83,7 +114,9 @@ export function readSettings() {
         /** When he may show himself again, in milliseconds, after he was asked to stay away for a while. */
         hiddenUntil: Number.isFinite(kept.hiddenUntil) ? kept.hiddenUntil : 0,
         /** What he may do of all he can, and how often. */
-        moves: movesFrom(kept.moves),
+        moves: movesFrom(kept.moves, kept.knowsWords === true),
+        /** Whether there were thinking moves already when this was kept. */
+        knowsWords: true,
         dials: dialsFrom(kept.dials),
         /** What is scheduled, as it is kept, and what is made of that. */
         schedule: Object(kept.schedule),

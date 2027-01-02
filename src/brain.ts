@@ -9,8 +9,8 @@ import { pick, pickPlace } from '../busy-clawd/hooks/repertoire'
 import type { Chosen } from '../busy-clawd/hooks/repertoire'
 import { COMPUTER, isScreenAct, MOST_HELPERS } from '../busy-clawd/hooks/scenes'
 import { SPENT } from '../busy-clawd/hooks/spent'
-import { maybeSilly } from '../busy-clawd/hooks/thoughts'
 import { CREWS } from './crews'
+import { maybeThought, nextThought } from './thoughts'
 import { isSameEveryone, NOBODY } from '../busy-clawd/hooks/wardrobe'
 
 type Kind = 'compact' | 'tasks' | 'research' | 'read' | 'web' | 'code' | 'command' | 'mouse' | 'reply' | 'think' | 'wait'
@@ -36,7 +36,8 @@ export type News = {
   /** What it is about, by the name of a team, or `none` where a costume would be wrong. */
   topic: string | null
 }
-export type Wishes = { outfit: Everyone; topics: boolean; topicsOver?: boolean; minis: boolean; company: boolean; moves?: Chosen; dials?: Dials; isTwelve?: boolean; isRoom?: boolean }
+/** `did` is what he has just begun to do in thought, by its number. */
+export type Wishes = { did?: number | undefined; outfit: Everyone; topics: boolean; topicsOver?: boolean; minis: boolean; company: boolean; moves?: Chosen; dials?: Dials; isTwelve?: boolean; isRoom?: boolean }
 type Mini = { id: number; step: number; since: number; until?: number }
 
 /** Milliseconds. A mini stays at least this long, so that a quick step is still seen, and they leave one after the other. */
@@ -92,6 +93,8 @@ export class Brain {
   /** Which way he uses the mouse, what silly thing he does in this think, and what he does while there are no messages left. */
   private mouse: number | undefined
   private silly: number | undefined
+  /** What the chat was about as he last picked one. */
+  private thinksOf: string | null = null
   private spent: Spent | undefined
   private lastSpent?: string
   private isRested = false
@@ -129,11 +132,17 @@ export class Brain {
         if (this.act !== 'team' && this.act !== 'stuck') this.task = this.act
         if (this.act === 'mouse' && before !== 'mouse') this.mouse = pickPlace(MOUSE, moves, MOUSE.turns[this.mouse ?? -1]?.id)
       }
+      if (news.topic !== null) this.topic = news.topic
       // For each think anew, and only if he gets round to it.
       if (this.act === 'think' || this.act === 'ponder') {
-        if (before !== this.act) this.silly = maybeSilly(sillyChance(dials), this.act, undefined, moves)
+        // In a serious chat nobody juggles, as nobody dresses up.
+        const subject = wishes.topics ? this.topic : null
+        if (subject === 'none') delete this.silly
+        else if (before !== this.act) this.silly = maybeThought(dials, this.act, moves, subject)
+        // Once he has begun with it, he has something else for the next time in this think, and when it turns out what the chat is about as well.
+        else if (this.silly !== undefined && (this.silly === wishes.did || subject !== this.thinksOf)) this.silly = nextThought(this.act, moves, subject, Math.random() < sillyChance(dials))
+        this.thinksOf = subject
       } else delete this.silly
-      if (news.topic !== null) this.topic = news.topic
       this.topicUntil = at + DRESSED_FOR
     } else if (news.trouble === 'limit' && !this.isOver(clock)) this.act = 'spent'
     else if (this.act === 'spent') this.act = 'idle'
